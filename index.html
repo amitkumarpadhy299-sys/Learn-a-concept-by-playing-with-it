@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="An interactive 3D and 2D Simple Harmonic Motion simulator with initial displacement control, live scientific measurements, synchronised graphs, and a concept guide aligned with class notes."
+    />
+    <title>Oscillation Lab — SHM Simulator</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="intro-screen" id="introScreen" aria-labelledby="introTitle">
+        <header class="site-header">
+          <a class="brand" href="#introScreen" aria-label="Oscillation Lab home">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Oscillation Lab</span>
+          </a>
+          <p class="phase-label">SHM Simulator <span aria-hidden="true">/</span> 3D &amp; 2D Ideal Pendulum</p>
+        </header>
+
+        <div class="intro-layout">
+          <div class="intro-copy">
+            <p class="eyebrow">Interactive physics</p>
+            <h1 id="introTitle">Learn the motion<br />by playing with it.</h1>
+            <p class="intro-text">
+              Explore Simple Harmonic Motion through both a 3D pendulum and a synchronised 2D schematic view. Adjust the initial angular displacement, read live angular and linear quantities, inspect synchronised graphs, and follow the step-by-step concept guide with term definitions.
+            </p>
+            <button class="primary-action" id="enterSimulationButton" type="button">
+              Enter the simulation
+              <span aria-hidden="true">→</span>
+            </button>
+            <p class="quiet-note">Small-angle ideal pendulum · L = 2.0 m · g = 9.81 m/s²</p>
+          </div>
+
+          <div class="intro-visual" aria-hidden="true">
+            <div class="visual-orbit orbit-one"></div>
+            <div class="visual-orbit orbit-two"></div>
+            <div class="visual-pivot"></div>
+            <div class="visual-string"></div>
+            <div class="visual-bob"></div>
+            <div class="visual-equilibrium"></div>
+            <span class="visual-label">equilibrium (O)</span>
+          </div>
+        </div>
+
+        <footer class="intro-footer">
+          <span>Observe</span>
+          <span aria-hidden="true">•</span>
+          <span>Measure</span>
+          <span aria-hidden="true">•</span>
+          <span>Understand</span>
+        </footer>
+      </section>
+
+      <section class="simulation-screen" id="simulationScreen" aria-labelledby="simulationTitle" hidden>
+        <header class="site-header simulation-header">
+          <a class="brand" href="#introScreen" id="homeButton" aria-label="Return to introduction">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>Oscillation Lab</span>
+          </a>
+          <div class="simulation-header-copy">
+            <p class="phase-label">SHM Module <span aria-hidden="true">/</span> 3D + 2D</p>
+            <p class="model-label">Ideal pendulum · small-angle model (L = 2.0 m, g = 9.81 m/s²)</p>
+          </div>
+        </header>
+
+        <div class="simulation-heading">
+          <div>
+            <p class="eyebrow">3D &amp; 2D pendulum simulator</p>
+            <h2 id="simulationTitle">Watch, measure &amp; understand SHM.</h2>
+          </div>
+          <p class="simulation-prompt">
+            Compare the 3D scene with the 2D physics diagram, adjust initial angular displacement, and trace every equation from your notes.
+          </p>
+        </div>
+
+        <div class="workspace-grid">
+          <!-- Left Column: Dual 3D + 2D Stage, Playback, Displacement Control, Measurements -->
+          <div class="stage-column">
+            <div class="simulation-stage mode-both" id="simulationStage">
+              <div class="stage-toolbar">
+                <div class="stage-topbar">
+                  <span class="scene-chip" id="stageModeLabel">3D + 2D view</span>
+                  <span class="scene-chip muted-chip">ideal SHM</span>
+                </div>
+                <div class="stage-tools" role="group" aria-label="Pendulum view and overlay options">
+                  <button class="stage-tool-btn is-active" id="viewBothBtn" type="button" title="Show 3D and 2D side by side">
+                    3D + 2D
+                  </button>
+                  <button class="stage-tool-btn" id="view3dBtn" type="button" title="Show 3D view only">
+                    3D
+                  </button>
+                  <button class="stage-tool-btn" id="view2dBtn" type="button" title="Show 2D view only">
+                    2D
+                  </button>
+                  <span class="tool-divider" aria-hidden="true"></span>
+                  <button class="stage-tool-btn is-active" id="camPerspectiveBtn" type="button" title="3D perspective camera">
+                    Orbit
+                  </button>
+                  <button class="stage-tool-btn" id="camFrontBtn" type="button" title="3D front camera">
+                    Front
+                  </button>
+                  <button class="stage-tool-btn is-active" id="toggleVectorsBtn" type="button" aria-pressed="true" title="Toggle velocity and restoring acceleration vectors">
+                    Vectors
+                  </button>
+                </div>
+              </div>
+
+              <div class="viewports-grid">
+                <div class="viewport-pane viewport-3d" id="viewport3d">
+                  <span class="viewport-badge">3D Scene</span>
+                  <div id="canvasMount" aria-label="Interactive three-dimensional pendulum scene"></div>
+                  <p class="stage-error" id="stageError" role="alert" hidden></p>
+                </div>
+
+                <div class="viewport-pane viewport-2d" id="viewport2d">
+                  <span class="viewport-badge">2D Schematic</span>
+                  <canvas id="pendulum2dCanvas" aria-label="Interactive two-dimensional pendulum diagram"></canvas>
+                </div>
+              </div>
+
+              <div class="scene-legend" aria-hidden="true">
+                <span><i class="legend-line"></i>Equilibrium (O)</span>
+                <span><i class="legend-arc"></i>Path of the bob</span>
+                <span class="legend-vector-item"><i class="legend-vel"></i>Velocity (v)</span>
+                <span class="legend-vector-item"><i class="legend-force"></i>Restoring accel. (a)</span>
+              </div>
+            </div>
+
+            <section class="control-panel" aria-label="Pendulum playback controls">
+              <div class="control-copy">
+                <p class="control-label">Run the pendulum <span class="shortcut-hint">(Space · R)</span></p>
+                <p id="simulationStatus" class="simulation-status" aria-live="polite">Ready at the starting position.</p>
+              </div>
+              <div class="control-buttons">
+                <button class="control-button control-button-primary" id="startButton" type="button">Start</button>
+                <button class="control-button" id="pauseButton" type="button" disabled>Pause</button>
+                <button class="control-button" id="resumeButton" type="button" disabled>Resume</button>
+                <button class="control-button" id="stepButton" type="button" title="Advance 0.02 s">Step</button>
+                <button class="control-button control-button-quiet" id="resetButton" type="button">Reset</button>
+              </div>
+            </section>
+
+            <!-- Phase 2: Initial Angular Displacement Control -->
+            <section class="panel-card displacement-card" aria-label="Initial angular displacement control">
+              <div class="param-head">
+                <label for="angleSlider">Initial Angular Displacement (θ₀)</label>
+                <output id="angleOutput" for="angleSlider">12° (0.209 rad)</output>
+              </div>
+              <input id="angleSlider" type="range" min="2" max="15" step="1" value="12" />
+              <p class="param-note">
+                Drag this slider (or drag the bob in either the 3D or 2D view when idle) to set the starting angle from equilibrium. Because θ₀ ≤ 15°, sin(θ) ≈ θ holds closely, changing amplitude without changing the period T.
+              </p>
+            </section>
+
+            <!-- Phase 3: Live Scientific Measurements -->
+            <section class="panel-card telemetry-panel" aria-label="Live scientific measurements">
+              <div class="panel-card-header">
+                <p class="eyebrow">Live Scientific Measurements</p>
+                <span class="time-badge" id="metricTime">t = 0.00 s</span>
+              </div>
+
+              <div class="measurement-groups">
+                <div class="measurement-group">
+                  <h3 class="group-title">Angular Quantities</h3>
+                  <div class="telemetry-grid three-col">
+                    <div class="metric-card">
+                      <span class="metric-label">Displacement (θ)</span>
+                      <strong class="metric-value" id="metricThetaRad">+0.209 rad</strong>
+                      <span class="metric-sub" id="metricThetaDeg">+12.0°</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Velocity (θ̇)</span>
+                      <strong class="metric-value" id="metricOmegaVel">0.00 rad/s</strong>
+                      <span class="metric-sub" id="metricVelState">Zero at extreme</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Acceleration (α)</span>
+                      <strong class="metric-value" id="metricAlpha">-1.03 rad/s²</strong>
+                      <span class="metric-sub">Directed toward O</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="measurement-group">
+                  <h3 class="group-title">Approximate Linear Quantities (along arc)</h3>
+                  <div class="telemetry-grid three-col">
+                    <div class="metric-card">
+                      <span class="metric-label">Displacement (x ≈ Lθ)</span>
+                      <strong class="metric-value" id="metricLinearDisp">+0.419 m</strong>
+                      <span class="metric-sub">From mean position O</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Velocity (v ≈ Lθ̇)</span>
+                      <strong class="metric-value" id="metricLinearVel">0.00 m/s</strong>
+                      <span class="metric-sub">Tangential velocity</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Acceleration (a ≈ Lα)</span>
+                      <strong class="metric-value" id="metricLinearAcc">-2.05 m/s²</strong>
+                      <span class="metric-sub">a = −ω²x</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="measurement-group">
+                  <h3 class="group-title">System Constants &amp; Amplitude</h3>
+                  <div class="telemetry-grid four-col">
+                    <div class="metric-card">
+                      <span class="metric-label">Angular Freq (ω)</span>
+                      <strong class="metric-value" id="metricOmega">2.21 rad/s</strong>
+                      <span class="metric-sub">√(g/L)</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Time Period (T)</span>
+                      <strong class="metric-value" id="metricPeriod">2.84 s</strong>
+                      <span class="metric-sub">2π√(L/g)</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Frequency (f)</span>
+                      <strong class="metric-value" id="metricFreq">0.35 Hz</strong>
+                      <span class="metric-sub">1 / T</span>
+                    </div>
+                    <div class="metric-card">
+                      <span class="metric-label">Amplitude (a)</span>
+                      <strong class="metric-value" id="metricAmpLinear">0.419 m</strong>
+                      <span class="metric-sub" id="metricAmpAngular">0.209 rad (12°)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Column: Phase 4 Graphs + Phase 5 Concept Guide from PDF -->
+          <aside class="inspector-column" aria-label="Scientific graphs and concept guide">
+            <section class="panel-card graphs-card" aria-label="Scientific graphs">
+              <div class="panel-card-header">
+                <p class="eyebrow">Scientific Graphs</p>
+                <div class="graph-tabs" role="tablist" aria-label="Select SHM graph">
+                  <button class="graph-tab is-active" data-graph="displacement" role="tab" aria-selected="true" type="button">
+                    1. Displacement
+                  </button>
+                  <button class="graph-tab" data-graph="velocity" role="tab" aria-selected="false" type="button">
+                    2. Velocity
+                  </button>
+                  <button class="graph-tab" data-graph="acceleration" role="tab" aria-selected="false" type="button">
+                    3. Acceleration
+                  </button>
+                </div>
+              </div>
+              <div class="graph-canvas-wrap">
+                <canvas id="graphCanvas" width="520" height="260" aria-label="Synchronised simple harmonic motion graph"></canvas>
+              </div>
+              <p class="graph-equation" id="graphEquation">x(t) = a cos(ωt + φ)  [with φ = 0 at x(0) = a]</p>
+              <p class="graph-caption" id="graphCaption">
+                Approximate linear displacement x(t) in metres versus time t in seconds. Positive values are right of O; negative values are left.
+              </p>
+            </section>
+
+            <!-- Phase 5: Guided Physics Notes (from PDF with term definitions first) -->
+            <section class="panel-card guide-card" aria-label="Concept guide from physics notes">
+              <div class="panel-card-header">
+                <p class="eyebrow">Concept Guide · Notes</p>
+                <span class="step-counter" id="guideStepCounter">Step 1 of 8</span>
+              </div>
+
+              <div class="guide-step-pills" id="guideStepPills" role="tablist" aria-label="Concept guide steps"></div>
+
+              <article class="guide-body" id="guideBody">
+                <h3 class="guide-title" id="guideTitle">1. Periodic Motion &amp; SHM</h3>
+                <div class="guide-blocks" id="guideBlocks"></div>
+              </article>
+
+              <div class="guide-nav">
+                <button class="control-button control-button-quiet" id="guidePrevBtn" type="button" disabled>← Previous</button>
+                <button class="control-button" id="guideNextBtn" type="button">Next concept →</button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- Three.js is used only to render the 3D scene. The pendulum physics lives in script.js. -->
+    <script src="three.min.js" defer></script>
+    <script src="script.js" defer></script>
+  </body>
+</html>
