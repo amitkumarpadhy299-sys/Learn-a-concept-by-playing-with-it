@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="An interactive 3D and 2D Simple Harmonic Motion simulator with initial displacement control, live scientific measurements, synchronised graphs, and a concept guide aligned with class notes."
+      content="An interactive Simple Harmonic Motion learning lab featuring 2D and 3D pendulum simulations, force diagrams, guided conceptual questions, synchronised graphs, and physics notes."
     />
-    <title>Oscillation Lab — SHM Simulator</title>
-    <link rel="stylesheet" href="style.css" />
+    <title>Oscillation Lab — Ideal SHM Learning Simulator</title>
+    <link rel="stylesheet" href="style.css?v=6" />
   </head>
   <body>
     <main class="app-shell">
@@ -18,15 +18,15 @@
             <span class="brand-mark" aria-hidden="true"></span>
             <span>Oscillation Lab</span>
           </a>
-          <p class="phase-label">SHM Simulator <span aria-hidden="true">/</span> 3D &amp; 2D Ideal Pendulum</p>
+          <p class="phase-label">Ideal SHM <span aria-hidden="true">/</span> Interactive Learning Lab</p>
         </header>
 
         <div class="intro-layout">
           <div class="intro-copy">
-            <p class="eyebrow">Interactive physics</p>
+            <p class="eyebrow">Predict · Experiment · Observe · Discover</p>
             <h1 id="introTitle">Learn the motion<br />by playing with it.</h1>
             <p class="intro-text">
-              Explore Simple Harmonic Motion through both a 3D pendulum and a synchronised 2D schematic view. Adjust the initial angular displacement, read live angular and linear quantities, inspect synchronised graphs, and follow the step-by-step concept guide with term definitions.
+              Explore Simple Harmonic Motion with a clear 2D pendulum simulator, optional 3D exploration, labelled force diagrams, guided conceptual predictions, and synchronised displacement, velocity, and acceleration graphs.
             </p>
             <button class="primary-action" id="enterSimulationButton" type="button">
               Enter the simulation
@@ -47,11 +47,13 @@
         </div>
 
         <footer class="intro-footer">
+          <span>Predict</span>
+          <span aria-hidden="true">•</span>
+          <span>Experiment</span>
+          <span aria-hidden="true">•</span>
           <span>Observe</span>
           <span aria-hidden="true">•</span>
-          <span>Measure</span>
-          <span aria-hidden="true">•</span>
-          <span>Understand</span>
+          <span>Discover</span>
         </footer>
       </section>
 
@@ -62,67 +64,93 @@
             <span>Oscillation Lab</span>
           </a>
           <div class="simulation-header-copy">
-            <p class="phase-label">SHM Module <span aria-hidden="true">/</span> 3D + 2D</p>
-            <p class="model-label">Ideal pendulum · small-angle model (L = 2.0 m, g = 9.81 m/s²)</p>
+            <p class="phase-label">Ideal SHM <span aria-hidden="true">/</span> L = 2.0 m · g = 9.81 m/s²</p>
+            <p class="model-label">Small-angle approximation: sin(θ) ≈ θ (θ₀ ≤ 15°)</p>
           </div>
         </header>
 
         <div class="simulation-heading">
           <div>
-            <p class="eyebrow">3D &amp; 2D pendulum simulator</p>
-            <h2 id="simulationTitle">Watch, measure &amp; understand SHM.</h2>
+            <p class="eyebrow">Ideal pendulum lab</p>
+            <h2 id="simulationTitle">Predict, experiment &amp; observe SHM.</h2>
           </div>
-          <p class="simulation-prompt">
-            Compare the 3D scene with the 2D physics diagram, adjust initial angular displacement, and trace every equation from your notes.
-          </p>
+          <div class="learning-mode-switch" role="tablist" aria-label="Learning mode">
+            <button class="mode-pill is-active" id="modeGuidedBtn" data-learning-mode="guided" role="tab" aria-selected="true" type="button">
+              Guided Learning
+            </button>
+            <button class="mode-pill" id="modeFreeBtn" data-learning-mode="free" role="tab" aria-selected="false" type="button">
+              Free Exploration
+            </button>
+            <button class="mode-pill" id="modeNotesBtn" data-learning-mode="notes" role="tab" aria-selected="false" type="button">
+              Concept Guide (Notes)
+            </button>
+          </div>
         </div>
 
         <div class="workspace-grid">
-          <!-- Left Column: Dual 3D + 2D Stage, Playback, Displacement Control, Measurements -->
+          <!-- Primary Focus Column: Simulation Views (2D default, 3D optional, Diagrams), Playback, Angle Control, Measurements -->
           <div class="stage-column">
-            <div class="simulation-stage mode-both" id="simulationStage">
+            <div class="simulation-stage mode-2d" id="simulationStage">
               <div class="stage-toolbar">
-                <div class="stage-topbar">
-                  <span class="scene-chip" id="stageModeLabel">3D + 2D view</span>
-                  <span class="scene-chip muted-chip">ideal SHM</span>
+                <div class="stage-view-tabs" role="tablist" aria-label="Simulation view">
+                  <button class="stage-tool-btn is-active" id="view2dBtn" data-view="2d" role="tab" aria-selected="true" type="button">
+                    2D Simulation
+                  </button>
+                  <button class="stage-tool-btn" id="view3dBtn" data-view="3d" role="tab" aria-selected="false" type="button">
+                    3D Exploration
+                  </button>
+                  <button class="stage-tool-btn" id="viewDiagramsBtn" data-view="diagrams" role="tab" aria-selected="false" type="button">
+                    Diagrams
+                  </button>
                 </div>
-                <div class="stage-tools" role="group" aria-label="Pendulum view and overlay options">
-                  <button class="stage-tool-btn is-active" id="viewBothBtn" type="button" title="Show 3D and 2D side by side">
-                    3D + 2D
-                  </button>
-                  <button class="stage-tool-btn" id="view3dBtn" type="button" title="Show 3D view only">
-                    3D
-                  </button>
-                  <button class="stage-tool-btn" id="view2dBtn" type="button" title="Show 2D view only">
-                    2D
-                  </button>
-                  <span class="tool-divider" aria-hidden="true"></span>
-                  <button class="stage-tool-btn is-active" id="camPerspectiveBtn" type="button" title="3D perspective camera">
+
+                <div class="stage-tools" id="stageOverlayTools">
+                  <button class="stage-tool-btn is-active" id="camPerspectiveBtn" type="button" title="3D perspective camera" hidden>
                     Orbit
                   </button>
-                  <button class="stage-tool-btn" id="camFrontBtn" type="button" title="3D front camera">
+                  <button class="stage-tool-btn" id="camFrontBtn" type="button" title="3D front camera" hidden>
                     Front
                   </button>
                   <button class="stage-tool-btn is-active" id="toggleVectorsBtn" type="button" aria-pressed="true" title="Toggle velocity and restoring acceleration vectors">
                     Vectors
                   </button>
                 </div>
+
+                <div class="stage-tools" id="diagramSubTools" role="tablist" aria-label="Select physics diagram" hidden>
+                  <button class="stage-tool-btn is-active" id="diagBasicBtn" data-diagram="basic" role="tab" aria-selected="true" type="button">
+                    Basic Pendulum
+                  </button>
+                  <button class="stage-tool-btn" id="diagThreePosBtn" data-diagram="three-pos" role="tab" aria-selected="false" type="button">
+                    Three-Position Pendulum
+                  </button>
+                </div>
               </div>
 
-              <div class="viewports-grid">
-                <div class="viewport-pane viewport-3d" id="viewport3d">
-                  <span class="viewport-badge">3D Scene</span>
+              <div class="viewports-container">
+                <!-- Default: 2D Pendulum Viewport -->
+                <div class="viewport-pane viewport-2d" id="viewport2d">
+                  <span class="viewport-badge" id="viewport2dBadge">2D Simulation · Drag bob when idle</span>
+                  <canvas id="pendulum2dCanvas" aria-label="Interactive two-dimensional pendulum simulation"></canvas>
+                </div>
+
+                <!-- Optional: 3D Pendulum Viewport -->
+                <div class="viewport-pane viewport-3d" id="viewport3d" hidden>
+                  <span class="viewport-badge">3D Exploration · Drag background to orbit</span>
                   <div id="canvasMount" aria-label="Interactive three-dimensional pendulum scene"></div>
                   <p class="stage-error" id="stageError" role="alert" hidden></p>
                 </div>
 
-                <div class="viewport-pane viewport-2d" id="viewport2d">
-                  <span class="viewport-badge">2D Schematic</span>
-                  <canvas id="pendulum2dCanvas" aria-label="Interactive two-dimensional pendulum diagram"></canvas>
+                <!-- Separate Section: Labelled Physics Diagrams -->
+                <div class="viewport-pane viewport-diagrams" id="viewportDiagrams" hidden>
+                  <canvas id="diagramCanvas" aria-label="Labelled physics diagram of a simple pendulum"></canvas>
+                  <div class="diagram-caption-bar" id="diagramCaptionBar">
+                    <p class="diagram-explanation" id="diagramExplanation"></p>
+                    <p class="diagram-inertia-note" id="diagramInertiaNote"></p>
+                  </div>
                 </div>
               </div>
 
-              <div class="scene-legend" aria-hidden="true">
+              <div class="scene-legend" id="sceneLegend" aria-hidden="true">
                 <span><i class="legend-line"></i>Equilibrium (O)</span>
                 <span><i class="legend-arc"></i>Path of the bob</span>
                 <span class="legend-vector-item"><i class="legend-vel"></i>Velocity (v)</span>
@@ -130,33 +158,35 @@
               </div>
             </div>
 
-            <section class="control-panel" aria-label="Pendulum playback controls">
-              <div class="control-copy">
-                <p class="control-label">Run the pendulum <span class="shortcut-hint">(Space · R)</span></p>
-                <p id="simulationStatus" class="simulation-status" aria-live="polite">Ready at the starting position.</p>
+            <!-- Playback & Initial Displacement Controls -->
+            <section class="controls-row" aria-label="Pendulum controls">
+              <div class="control-panel">
+                <div class="control-copy">
+                  <p class="control-label">Playback <span class="shortcut-hint">(Space · R)</span></p>
+                  <p id="simulationStatus" class="simulation-status" aria-live="polite">Ready at the starting position.</p>
+                </div>
+                <div class="control-buttons">
+                  <button class="control-button control-button-primary" id="startButton" type="button">Start</button>
+                  <button class="control-button" id="pauseButton" type="button" disabled>Pause</button>
+                  <button class="control-button" id="resumeButton" type="button" disabled>Resume</button>
+                  <button class="control-button" id="stepButton" type="button" title="Advance 0.02 s">Step</button>
+                  <button class="control-button control-button-quiet" id="resetButton" type="button">Reset</button>
+                </div>
               </div>
-              <div class="control-buttons">
-                <button class="control-button control-button-primary" id="startButton" type="button">Start</button>
-                <button class="control-button" id="pauseButton" type="button" disabled>Pause</button>
-                <button class="control-button" id="resumeButton" type="button" disabled>Resume</button>
-                <button class="control-button" id="stepButton" type="button" title="Advance 0.02 s">Step</button>
-                <button class="control-button control-button-quiet" id="resetButton" type="button">Reset</button>
+
+              <div class="panel-card displacement-card">
+                <div class="param-head">
+                  <label for="angleSlider">Initial Angular Displacement (θ₀)</label>
+                  <output id="angleOutput" for="angleSlider">12° (0.209 rad)</output>
+                </div>
+                <input id="angleSlider" type="range" min="2" max="15" step="1" value="12" />
+                <p class="param-note">
+                  Adjust θ₀ (2°–15°). In the small-angle model (sin θ ≈ θ), increasing θ₀ raises amplitude and peak speed while period T stays constant.
+                </p>
               </div>
             </section>
 
-            <!-- Phase 2: Initial Angular Displacement Control -->
-            <section class="panel-card displacement-card" aria-label="Initial angular displacement control">
-              <div class="param-head">
-                <label for="angleSlider">Initial Angular Displacement (θ₀)</label>
-                <output id="angleOutput" for="angleSlider">12° (0.209 rad)</output>
-              </div>
-              <input id="angleSlider" type="range" min="2" max="15" step="1" value="12" />
-              <p class="param-note">
-                Drag this slider (or drag the bob in either the 3D or 2D view when idle) to set the starting angle from equilibrium. Because θ₀ ≤ 15°, sin(θ) ≈ θ holds closely, changing amplitude without changing the period T.
-              </p>
-            </section>
-
-            <!-- Phase 3: Live Scientific Measurements -->
+            <!-- Live Scientific Measurements -->
             <section class="panel-card telemetry-panel" aria-label="Live scientific measurements">
               <div class="panel-card-header">
                 <p class="eyebrow">Live Scientific Measurements</p>
@@ -191,12 +221,12 @@
                     <div class="metric-card">
                       <span class="metric-label">Displacement (x ≈ Lθ)</span>
                       <strong class="metric-value" id="metricLinearDisp">+0.419 m</strong>
-                      <span class="metric-sub">From mean position O</span>
+                      <span class="metric-sub">From equilibrium O</span>
                     </div>
                     <div class="metric-card">
                       <span class="metric-label">Velocity (v ≈ Lθ̇)</span>
                       <strong class="metric-value" id="metricLinearVel">0.00 m/s</strong>
-                      <span class="metric-sub">Tangential velocity</span>
+                      <span class="metric-sub">Tangent to path</span>
                     </div>
                     <div class="metric-card">
                       <span class="metric-label">Acceleration (a ≈ Lα)</span>
@@ -235,34 +265,53 @@
             </section>
           </div>
 
-          <!-- Right Column: Phase 4 Graphs + Phase 5 Concept Guide from PDF -->
-          <aside class="inspector-column" aria-label="Scientific graphs and concept guide">
-            <section class="panel-card graphs-card" aria-label="Scientific graphs">
+          <!-- Secondary Column: Learning Panel (Guided / Free / Notes) + Synchronised Graphs & Explanations -->
+          <aside class="inspector-column" aria-label="Guided questions, graphs, and physics guide">
+            <!-- Learning Panel: Guided Learning / Free Exploration / Concept Guide (Notes) -->
+            <section class="panel-card learning-card" id="guidedPanel" aria-label="Guided conceptual questions">
               <div class="panel-card-header">
-                <p class="eyebrow">Scientific Graphs</p>
-                <div class="graph-tabs" role="tablist" aria-label="Select SHM graph">
-                  <button class="graph-tab is-active" data-graph="displacement" role="tab" aria-selected="true" type="button">
-                    1. Displacement
-                  </button>
-                  <button class="graph-tab" data-graph="velocity" role="tab" aria-selected="false" type="button">
-                    2. Velocity
-                  </button>
-                  <button class="graph-tab" data-graph="acceleration" role="tab" aria-selected="false" type="button">
-                    3. Acceleration
-                  </button>
+                <p class="eyebrow">Guided Learning · Predict &amp; Observe</p>
+                <span class="step-counter" id="questionCounter">Question 1 of 5</span>
+              </div>
+
+              <p class="learning-prompt-sub">
+                1. Predict an answer · 2. Reveal &amp; check · 3. Observe the pendulum · 4. Read why.
+              </p>
+
+              <div class="question-box">
+                <h3 class="question-text" id="questionText"></h3>
+                <div class="question-options" id="questionOptions" role="radiogroup" aria-label="Answer choices"></div>
+              </div>
+
+              <div class="question-actions">
+                <button class="control-button control-button-primary" id="checkAnswerBtn" type="button" disabled>
+                  Check Prediction
+                </button>
+                <div class="question-nav-pair">
+                  <button class="control-button control-button-quiet" id="prevQuestionBtn" type="button" disabled>← Prev</button>
+                  <button class="control-button" id="nextQuestionBtn" type="button">Next →</button>
                 </div>
               </div>
-              <div class="graph-canvas-wrap">
-                <canvas id="graphCanvas" width="520" height="260" aria-label="Synchronised simple harmonic motion graph"></canvas>
+
+              <div class="question-feedback" id="questionFeedback" hidden>
+                <p class="feedback-status" id="feedbackStatus"></p>
+                <p class="feedback-observe" id="feedbackObserve"></p>
+                <p class="feedback-explain" id="feedbackExplain"></p>
               </div>
-              <p class="graph-equation" id="graphEquation">x(t) = a cos(ωt + φ)  [with φ = 0 at x(0) = a]</p>
-              <p class="graph-caption" id="graphCaption">
-                Approximate linear displacement x(t) in metres versus time t in seconds. Positive values are right of O; negative values are left.
-              </p>
             </section>
 
-            <!-- Phase 5: Guided Physics Notes (from PDF with term definitions first) -->
-            <section class="panel-card guide-card" aria-label="Concept guide from physics notes">
+            <section class="panel-card learning-card" id="freeExplorePanel" aria-label="Free exploration prompts" hidden>
+              <div class="panel-card-header">
+                <p class="eyebrow">Free Exploration</p>
+                <span class="step-counter">Independent Lab</span>
+              </div>
+              <p class="free-explore-intro">
+                Experiment freely with initial angular displacement, compare 2D and 3D views, and watch how the synchronised graphs respond. Use these optional check-ins whenever you want to test an idea:
+              </p>
+              <div class="quick-challenges" id="quickChallenges"></div>
+            </section>
+
+            <section class="panel-card guide-card" id="notesGuidePanel" aria-label="Concept guide from physics notes" hidden>
               <div class="panel-card-header">
                 <p class="eyebrow">Concept Guide · Notes</p>
                 <span class="step-counter" id="guideStepCounter">Step 1 of 8</span>
@@ -280,13 +329,52 @@
                 <button class="control-button" id="guideNextBtn" type="button">Next concept →</button>
               </div>
             </section>
+
+            <!-- Synchronised Graphs + Explanations -->
+            <section class="panel-card graphs-card" aria-label="Synchronised scientific graphs">
+              <div class="panel-card-header">
+                <p class="eyebrow">Synchronised Graphs</p>
+                <div class="graph-tabs" role="tablist" aria-label="Select graph display">
+                  <button class="graph-tab is-active" data-graph="all" role="tab" aria-selected="true" type="button">
+                    All 3 Synced
+                  </button>
+                  <button class="graph-tab" data-graph="displacement" role="tab" aria-selected="false" type="button">
+                    x(t)
+                  </button>
+                  <button class="graph-tab" data-graph="velocity" role="tab" aria-selected="false" type="button">
+                    v(t)
+                  </button>
+                  <button class="graph-tab" data-graph="acceleration" role="tab" aria-selected="false" type="button">
+                    a(t)
+                  </button>
+                </div>
+              </div>
+
+              <div class="graph-canvas-wrap" id="graphCanvasWrap">
+                <canvas id="graphCanvas" aria-label="Synchronised displacement, velocity, and acceleration graphs"></canvas>
+              </div>
+
+              <p class="graph-equation" id="graphEquation">
+                x(t) = a cos(ωt)  ·  v(t) = −aω sin(ωt)  ·  a(t) = −ω²x(t)
+              </p>
+
+              <details class="graph-explanations" open>
+                <summary>How to read these graphs &amp; phase differences</summary>
+                <ul class="graph-explain-list">
+                  <li><strong>What each curve shows:</strong> <em>x(t)</em> tracks position from O (m); <em>v(t)</em> is the slope of <em>x(t)</em> (m/s); <em>a(t)</em> is the slope of <em>v(t)</em> (m/s²).</li>
+                  <li><strong>Why shapes differ:</strong> Differentiating cosine gives negative sine for velocity, and differentiating again gives negative cosine for acceleration.</li>
+                  <li><strong>90° phase difference (x &amp; v):</strong> Velocity is shifted by 90° (π/2 rad) relative to displacement—when displacement is extreme (±a), velocity is 0; when x = 0, speed |v| is maximum.</li>
+                  <li><strong>180° phase difference (x &amp; a):</strong> Acceleration is opposite in sign to displacement (a = −ω²x)—when x is +a, acceleration is −a_max (pointing back toward O).</li>
+                </ul>
+              </details>
+            </section>
           </aside>
         </div>
       </section>
     </main>
 
-    <!-- Three.js is used only to render the 3D scene. The pendulum physics lives in script.js. -->
-    <script src="three.min.js" defer></script>
-    <script src="script.js" defer></script>
+    <!-- Three.js is used only to render the optional 3D scene. All physics lives in script.js. -->
+    <script src="three.min.js?v=6" defer></script>
+    <script src="script.js?v=6" defer></script>
   </body>
 </html>

@@ -8,12 +8,18 @@
     simulationScreen: document.querySelector("#simulationScreen"),
     enterSimulationButton: document.querySelector("#enterSimulationButton"),
     homeButton: document.querySelector("#homeButton"),
+    simulationStage: document.querySelector("#simulationStage"),
+    viewport2d: document.querySelector("#viewport2d"),
+    viewport3d: document.querySelector("#viewport3d"),
+    viewportDiagrams: document.querySelector("#viewportDiagrams"),
     canvasMount: document.querySelector("#canvasMount"),
     pendulum2dCanvas: document.querySelector("#pendulum2dCanvas"),
-    simulationStage: document.querySelector("#simulationStage"),
-    viewport3d: document.querySelector("#viewport3d"),
-    stageModeLabel: document.querySelector("#stageModeLabel"),
-    sceneLegend: document.querySelector(".scene-legend"),
+    diagramCanvas: document.querySelector("#diagramCanvas"),
+    diagramExplanation: document.querySelector("#diagramExplanation"),
+    diagramInertiaNote: document.querySelector("#diagramInertiaNote"),
+    stageOverlayTools: document.querySelector("#stageOverlayTools"),
+    diagramSubTools: document.querySelector("#diagramSubTools"),
+    sceneLegend: document.querySelector("#sceneLegend"),
     simulationStatus: document.querySelector("#simulationStatus"),
     stageError: document.querySelector("#stageError"),
     startButton: document.querySelector("#startButton"),
@@ -21,9 +27,8 @@
     resumeButton: document.querySelector("#resumeButton"),
     stepButton: document.querySelector("#stepButton"),
     resetButton: document.querySelector("#resetButton"),
-    viewBothBtn: document.querySelector("#viewBothBtn"),
-    view3dBtn: document.querySelector("#view3dBtn"),
-    view2dBtn: document.querySelector("#view2dBtn"),
+    viewButtons: Array.from(document.querySelectorAll(".stage-view-tabs [data-view]")),
+    diagramButtons: Array.from(document.querySelectorAll("#diagramSubTools [data-diagram]")),
     camPerspectiveBtn: document.querySelector("#camPerspectiveBtn"),
     camFrontBtn: document.querySelector("#camFrontBtn"),
     toggleVectorsBtn: document.querySelector("#toggleVectorsBtn"),
@@ -43,10 +48,25 @@
     metricFreq: document.querySelector("#metricFreq"),
     metricAmpLinear: document.querySelector("#metricAmpLinear"),
     metricAmpAngular: document.querySelector("#metricAmpAngular"),
+    learningModeButtons: Array.from(document.querySelectorAll("[data-learning-mode]")),
+    guidedPanel: document.querySelector("#guidedPanel"),
+    freeExplorePanel: document.querySelector("#freeExplorePanel"),
+    notesGuidePanel: document.querySelector("#notesGuidePanel"),
+    questionCounter: document.querySelector("#questionCounter"),
+    questionText: document.querySelector("#questionText"),
+    questionOptions: document.querySelector("#questionOptions"),
+    checkAnswerBtn: document.querySelector("#checkAnswerBtn"),
+    prevQuestionBtn: document.querySelector("#prevQuestionBtn"),
+    nextQuestionBtn: document.querySelector("#nextQuestionBtn"),
+    questionFeedback: document.querySelector("#questionFeedback"),
+    feedbackStatus: document.querySelector("#feedbackStatus"),
+    feedbackObserve: document.querySelector("#feedbackObserve"),
+    feedbackExplain: document.querySelector("#feedbackExplain"),
+    quickChallenges: document.querySelector("#quickChallenges"),
     graphTabs: Array.from(document.querySelectorAll(".graph-tab")),
+    graphCanvasWrap: document.querySelector("#graphCanvasWrap"),
     graphCanvas: document.querySelector("#graphCanvas"),
     graphEquation: document.querySelector("#graphEquation"),
-    graphCaption: document.querySelector("#graphCaption"),
     guideStepCounter: document.querySelector("#guideStepCounter"),
     guideStepPills: document.querySelector("#guideStepPills"),
     guideTitle: document.querySelector("#guideTitle"),
@@ -55,7 +75,7 @@
     guideNextBtn: document.querySelector("#guideNextBtn"),
   };
 
-  // Fixed ideal small-angle pendulum constants (Phases 1–6).
+  // Fixed ideal small-angle pendulum constants.
   const pendulum = Object.freeze({
     lengthMeters: 2.0,
     gravityMetersPerSecondSquared: 9.81,
@@ -73,9 +93,14 @@
     elapsedSeconds: 0,
     mode: "idle", // "idle" | "running" | "paused"
     lastFrameTime: null,
-    viewMode: "both", // "both" | "3d" | "2d"
+    viewMode: "2d", // Default: "2d" | "3d" | "diagrams"
+    diagramType: "basic", // "basic" | "three-pos"
+    learningMode: "guided", // "guided" | "free" | "notes"
     showVectors: true,
-    graphType: "displacement", // "displacement" | "velocity" | "acceleration"
+    graphType: "all", // "all" | "displacement" | "velocity" | "acceleration"
+    questionIndex: 0,
+    selectedOption: null,
+    questionChecked: false,
     guideStep: 0,
     history: [],
     lastSampleTime: -1,
@@ -105,7 +130,7 @@
   };
 
   const pointerState3D = {
-    mode: null, // "orbit" | "bob" | null
+    mode: null,
     pointerId: null,
     lastX: 0,
     lastY: 0,
@@ -114,11 +139,11 @@
   const pointerState2D = {
     draggingBob: false,
     pointerId: null,
-    layout: { pivotX: 0, pivotY: 0, pxPerMeter: 100, bobX: 0, bobY: 0, bobRadius: 16 },
+    layout: { pivotX: 0, pivotY: 0, bobX: 0, bobY: 0, bobRadius: 18 },
   };
 
   const TIME_WINDOW_SECONDS = 8.0;
-  const MAX_HISTORY_POINTS = 500;
+  const MAX_HISTORY_POINTS = 550;
 
   function degreesToRadians(degrees) {
     return (degrees * Math.PI) / 180;
@@ -134,12 +159,28 @@
     return `${prefix}${rounded.toFixed(decimals)}`;
   }
 
+  function prepareHiDPICanvas(canvas) {
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(rect.width * dpr);
+    const targetH = Math.round(rect.height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+
   /**
-   * Computes exact ideal small-angle SHM quantities at time t:
-   *   x(t) = a cos(omega * t + phi) with phi = 0 at release from rest at theta0
+   * Exact ideal small-angle SHM model (released from rest at +theta0):
    *   theta(t) = theta0 * cos(omega * t)
    *   thetaDot(t) = -theta0 * omega * sin(omega * t)
    *   alpha(t) = -omega^2 * theta(t)
+   * Approximate linear quantities along the arc: x ≈ L*theta, v ≈ L*thetaDot, a ≈ L*alpha.
    */
   function evaluateSHM(timeSeconds) {
     const theta0 = state.initialAngleRadians;
@@ -194,14 +235,14 @@
     sceneRefs.camera.lookAt(target.x, target.y, target.z);
   }
 
-  function buildScene() {
+  function build3DScene() {
+    if (sceneRefs.ready) return true;
     if (!THREE) {
-      showStageError("3D renderer unavailable — you can still use the 2D Schematic view.");
+      showStageError("3D renderer unavailable — use the 2D Simulation or Diagrams view.");
       return false;
     }
 
     const scene = new THREE.Scene();
-
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
     sceneRefs.camera = camera;
     applyCameraTransform();
@@ -212,9 +253,7 @@
     renderer.setClearColor(0x000000, 0);
     elements.canvasMount.appendChild(renderer.domElement);
 
-    const ambientLight = new THREE.HemisphereLight(0xffffff, 0xc7dce3, 1.55);
-    scene.add(ambientLight);
-
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xc7dce3, 1.55));
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
     keyLight.position.set(3.5, 5, 4);
     scene.add(keyLight);
@@ -250,12 +289,11 @@
     );
     scene.add(rod);
 
-    const equilibriumGeometry = new THREE.BufferGeometry().setFromPoints([
-      pivot,
-      new THREE.Vector3(0, pivot.y - pendulum.lengthMeters, 0),
-    ]);
     const equilibriumLine = new THREE.Line(
-      equilibriumGeometry,
+      new THREE.BufferGeometry().setFromPoints([
+        pivot,
+        new THREE.Vector3(0, pivot.y - pendulum.lengthMeters, 0),
+      ]),
       new THREE.LineDashedMaterial({
         color: 0x45606b,
         dashSize: 0.1,
@@ -324,9 +362,6 @@
     sceneRefs.ready = true;
 
     updateTrajectoryArc();
-    resizeAllCanvases();
-    updatePendulumVisuals(evaluateSHM(state.elapsedSeconds));
-    renderScene();
     return true;
   }
 
@@ -349,113 +384,164 @@
     sceneRefs.trajectory.geometry = new THREE.BufferGeometry().setFromPoints(points);
   }
 
-  function updatePendulumVisuals(m) {
-    if (sceneRefs.ready) {
-      const L = pendulum.lengthMeters;
-      const bobPosition = new THREE.Vector3(
-        L * Math.sin(m.theta),
-        sceneRefs.pivot.y - L * Math.cos(m.theta),
-        0,
-      );
+  function update3DPendulum(m) {
+    if (!sceneRefs.ready) return;
+    const L = pendulum.lengthMeters;
+    const bobPosition = new THREE.Vector3(
+      L * Math.sin(m.theta),
+      sceneRefs.pivot.y - L * Math.cos(m.theta),
+      0,
+    );
 
-      sceneRefs.bob.position.copy(bobPosition);
+    sceneRefs.bob.position.copy(bobPosition);
 
-      const rodVector = bobPosition.clone().sub(sceneRefs.pivot);
-      const rodLength = rodVector.length();
-      const midpoint = sceneRefs.pivot.clone().add(bobPosition).multiplyScalar(0.5);
+    const rodVector = bobPosition.clone().sub(sceneRefs.pivot);
+    const rodLength = rodVector.length();
+    const midpoint = sceneRefs.pivot.clone().add(bobPosition).multiplyScalar(0.5);
 
-      sceneRefs.rod.position.copy(midpoint);
-      sceneRefs.rod.scale.set(1, rodLength, 1);
-      sceneRefs.rod.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        rodVector.normalize(),
-      );
+    sceneRefs.rod.position.copy(midpoint);
+    sceneRefs.rod.scale.set(1, rodLength, 1);
+    sceneRefs.rod.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      rodVector.normalize(),
+    );
 
-      const tangent = new THREE.Vector3(Math.cos(m.theta), Math.sin(m.theta), 0);
+    const tangent = new THREE.Vector3(Math.cos(m.theta), Math.sin(m.theta), 0);
 
-      if (state.showVectors && Math.abs(m.v) > 0.02) {
-        sceneRefs.velocityArrow.visible = true;
-        sceneRefs.velocityArrow.position.copy(bobPosition);
-        sceneRefs.velocityArrow.setDirection(tangent.clone().multiplyScalar(Math.sign(m.v)));
-        const len = Math.min(Math.abs(m.v) * 0.65, 1.5);
-        sceneRefs.velocityArrow.setLength(len, Math.min(0.15, len * 0.35), 0.08);
-      } else {
-        sceneRefs.velocityArrow.visible = false;
-      }
-
-      if (state.showVectors && Math.abs(m.a) > 0.05) {
-        sceneRefs.accelerationArrow.visible = true;
-        sceneRefs.accelerationArrow.position.copy(bobPosition);
-        sceneRefs.accelerationArrow.setDirection(tangent.clone().multiplyScalar(Math.sign(m.a)));
-        const len = Math.min(Math.abs(m.a) * 0.32, 1.5);
-        sceneRefs.accelerationArrow.setLength(len, Math.min(0.15, len * 0.35), 0.08);
-      } else {
-        sceneRefs.accelerationArrow.visible = false;
-      }
+    if (state.showVectors && Math.abs(m.v) > 0.02) {
+      sceneRefs.velocityArrow.visible = true;
+      sceneRefs.velocityArrow.position.copy(bobPosition);
+      sceneRefs.velocityArrow.setDirection(tangent.clone().multiplyScalar(Math.sign(m.v)));
+      const len = Math.min(Math.abs(m.v) * 0.65, 1.5);
+      sceneRefs.velocityArrow.setLength(len, Math.min(0.15, len * 0.35), 0.08);
+    } else {
+      sceneRefs.velocityArrow.visible = false;
     }
 
-    draw2DPendulum(m);
+    if (state.showVectors && Math.abs(m.a) > 0.05) {
+      sceneRefs.accelerationArrow.visible = true;
+      sceneRefs.accelerationArrow.position.copy(bobPosition);
+      sceneRefs.accelerationArrow.setDirection(tangent.clone().multiplyScalar(Math.sign(m.a)));
+      const len = Math.min(Math.abs(m.a) * 0.32, 1.5);
+      sceneRefs.accelerationArrow.setLength(len, Math.min(0.15, len * 0.35), 0.08);
+    } else {
+      sceneRefs.accelerationArrow.visible = false;
+    }
   }
 
-  function draw2DArrow(ctx, x1, y1, x2, y2, color, label) {
+  function drawPillLabel(ctx, text, x, y, color, options = {}) {
+    const font = options.font || "bold 11.5px Inter, sans-serif";
+    const align = options.align || "center";
+    const padX = options.padX ?? 6;
+    const padY = options.padY ?? 3;
+
+    ctx.save();
+    ctx.font = font;
+    const metrics = ctx.measureText(text);
+    const textW = metrics.width;
+    const boxW = textW + padX * 2;
+    const boxH = 18 + (padY - 3) * 2;
+
+    let boxX = x - boxW / 2;
+    if (align === "left") boxX = x;
+    else if (align === "right") boxX = x - boxW;
+
+    let boxY = y - boxH / 2;
+
+    if (options.boundsW) {
+      boxX = Math.max(6, Math.min(options.boundsW - boxW - 6, boxX));
+    }
+    if (options.boundsH) {
+      boxY = Math.max(6, Math.min(options.boundsH - boxH - 6, boxY));
+    }
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.strokeStyle = "rgba(15, 68, 84, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(boxX, boxY, boxW, boxH, 5);
+    } else {
+      ctx.rect(boxX, boxY, boxW, boxH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, boxX + boxW / 2, boxY + boxH / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function drawArrow2D(ctx, x1, y1, x2, y2, color, label, labelOffset = { x: 0, y: 0 }, dashed = false, bounds = null) {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy);
     if (len < 6) return;
 
     const angle = Math.atan2(dy, dx);
-    const head = Math.min(10, len * 0.35);
+    const head = Math.min(10, len * 0.34);
 
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = 2.4;
+    if (dashed) ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
 
+    ctx.setLineDash([]);
     ctx.beginPath();
     ctx.moveTo(x2, y2);
     ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
     ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
 
     if (label) {
-      ctx.font = "bold 12px Inter, sans-serif";
-      ctx.textAlign = dx >= 0 ? "left" : "right";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, x2 + (dx >= 0 ? 6 : -6), y2 + (dy >= 0 ? 6 : -6));
+      const lx = x2 + Math.cos(angle) * 14 + labelOffset.x;
+      const ly = y2 + Math.sin(angle) * 14 + labelOffset.y;
+      drawPillLabel(ctx, label, lx, ly, color, {
+        boundsW: bounds ? bounds.w : undefined,
+        boundsH: bounds ? bounds.h : undefined,
+      });
+    }
+  }
+
+  function drawSupport2D(ctx, pivotX, pivotY, width) {
+    ctx.save();
+    ctx.strokeStyle = "#2b4752";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(pivotX - width / 2, pivotY);
+    ctx.lineTo(pivotX + width / 2, pivotY);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.2;
+    for (let sx = pivotX - width / 2 + 8; sx <= pivotX + width / 2; sx += 12) {
+      ctx.beginPath();
+      ctx.moveTo(sx, pivotY);
+      ctx.lineTo(sx - 7, pivotY - 9);
+      ctx.stroke();
     }
     ctx.restore();
   }
 
   function draw2DPendulum(m) {
-    if (state.viewMode === "3d") return;
-    const canvas = elements.pendulum2dCanvas;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.round(rect.width * dpr);
-    const targetH = Math.round(rect.height * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const w = rect.width;
-    const h = rect.height;
+    if (state.viewMode !== "2d") return;
+    const surface = prepareHiDPICanvas(elements.pendulum2dCanvas);
+    if (!surface) return;
+    const { ctx, w, h } = surface;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle engineering paper grid
+    // Subtle scientific grid
     ctx.strokeStyle = "rgba(15, 68, 84, 0.06)";
     ctx.lineWidth = 1;
-    const gridStep = 28;
+    const gridStep = 32;
     for (let gx = (w / 2) % gridStep; gx < w; gx += gridStep) {
       ctx.beginPath();
       ctx.moveTo(gx, 0);
@@ -470,66 +556,58 @@
     }
 
     const pivotX = w / 2;
-    const pivotY = Math.max(46, h * 0.16);
-    const rodPx = Math.min(h * 0.66, w * 0.68);
-    const pxPerMeter = rodPx / pendulum.lengthMeters;
-    const bobRadius = Math.max(13, Math.min(19, rodPx * 0.075));
+    const pivotY = Math.max(48, h * 0.14);
+    const rodPx = Math.min(h * 0.64, w * 0.7);
+    const bobRadius = Math.max(16, Math.min(23, rodPx * 0.08));
 
-    // Hatched rigid support (matching Fig(a) in notes)
-    const supportW = Math.min(w * 0.56, 200);
-    ctx.strokeStyle = "#2b4752";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(pivotX - supportW / 2, pivotY);
-    ctx.lineTo(pivotX + supportW / 2, pivotY);
-    ctx.stroke();
-
-    ctx.lineWidth = 1.2;
-    for (let sx = pivotX - supportW / 2 + 8; sx <= pivotX + supportW / 2; sx += 12) {
-      ctx.beginPath();
-      ctx.moveTo(sx, pivotY);
-      ctx.lineTo(sx - 7, pivotY - 9);
-      ctx.stroke();
-    }
+    drawSupport2D(ctx, pivotX, pivotY, Math.min(w * 0.44, 240));
 
     // Dashed equilibrium line & O marker
     const eqBobY = pivotY + rodPx;
     ctx.save();
     ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = "rgba(69, 96, 107, 0.7)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(69, 96, 107, 0.72)";
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(pivotX, pivotY);
     ctx.lineTo(pivotX, eqBobY + 18);
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = "#45606b";
-    ctx.font = "bold 12px Inter, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillText("O (mean)", pivotX, eqBobY + 22);
+    drawPillLabel(ctx, "Equilibrium (O)", pivotX, eqBobY + 32, "#45606b", {
+      boundsW: w,
+      boundsH: h,
+    });
 
     // Trajectory arc (-theta0 to +theta0)
     const theta0 = state.initialAngleRadians;
     ctx.strokeStyle = "rgba(13, 126, 116, 0.45)";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.arc(pivotX, pivotY, rodPx, Math.PI / 2 - theta0, Math.PI / 2 + theta0);
     ctx.stroke();
 
-    // Extreme position ghost markers
-    [-theta0, theta0].forEach((extAngle) => {
+    // Extreme markers (-a and +a)
+    [-theta0, theta0].forEach((extAngle, idx) => {
       const gx = pivotX + rodPx * Math.sin(extAngle);
       const gy = pivotY + rodPx * Math.cos(extAngle);
       ctx.fillStyle = "rgba(13, 126, 116, 0.16)";
       ctx.beginPath();
-      ctx.arc(gx, gy, bobRadius * 0.65, 0, Math.PI * 2);
+      ctx.arc(gx, gy, bobRadius * 0.54, 0, Math.PI * 2);
       ctx.fill();
+
+      drawPillLabel(
+        ctx,
+        idx === 0 ? "−a" : "+a",
+        gx + (idx === 0 ? -bobRadius - 12 : bobRadius + 12),
+        gy,
+        "#45606b",
+        { font: "bold 11px Inter, sans-serif", boundsW: w, boundsH: h },
+      );
     });
 
     // Angle sector at pivot
-    if (Math.abs(m.theta) > 0.01) {
+    if (Math.abs(m.theta) > 0.008) {
       const startA = Math.PI / 2;
       const endA = Math.PI / 2 - m.theta;
       ctx.fillStyle = "rgba(13, 126, 116, 0.12)";
@@ -540,32 +618,32 @@
       ctx.fill();
 
       ctx.strokeStyle = "#0d7e74";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(pivotX, pivotY, rodPx * 0.28, Math.min(startA, endA), Math.max(startA, endA));
       ctx.stroke();
 
       const midA = (startA + endA) / 2;
-      ctx.fillStyle = "#095e56";
-      ctx.font = "bold 11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(
+      const labelDist = rodPx * 0.39;
+      const sideBias = Math.abs(m.thetaDeg) < 7 ? Math.sign(m.theta || 1) * 28 : 0;
+      drawPillLabel(
+        ctx,
         `θ = ${m.thetaDeg.toFixed(1)}°`,
-        pivotX + rodPx * 0.38 * Math.cos(midA),
-        pivotY + rodPx * 0.38 * Math.sin(midA),
+        pivotX + labelDist * Math.cos(midA) + sideBias,
+        pivotY + labelDist * Math.sin(midA),
+        "#095e56",
+        { boundsW: w, boundsH: h },
       );
     }
 
     // Current bob position
     const bobX = pivotX + rodPx * Math.sin(m.theta);
     const bobY = pivotY + rodPx * Math.cos(m.theta);
+    pointerState2D.layout = { pivotX, pivotY, bobX, bobY, bobRadius };
 
-    pointerState2D.layout = { pivotX, pivotY, pxPerMeter, bobX, bobY, bobRadius };
-
-    // Rod / thread
+    // Rod / string
     ctx.strokeStyle = "#2b4752";
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(pivotX, pivotY);
     ctx.lineTo(bobX, bobY);
@@ -574,26 +652,10 @@
     // Pivot pin
     ctx.fillStyle = "#2b4752";
     ctx.beginPath();
-    ctx.arc(pivotX, pivotY, 4.5, 0, Math.PI * 2);
+    ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Displacement indicator x from O
-    if (Math.abs(bobX - pivotX) > 10) {
-      const dispY = bobY + bobRadius + 16;
-      ctx.strokeStyle = "#0d7e74";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(pivotX, dispY);
-      ctx.lineTo(bobX, dispY);
-      ctx.stroke();
-      ctx.fillStyle = "#095e56";
-      ctx.font = "600 11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(`x = ${formatSigned(m.s, 2)} m`, (pivotX + bobX) / 2, dispY + 3);
-    }
-
-    // Bob sphere with highlight
+    // Bob sphere
     const grad = ctx.createRadialGradient(
       bobX - bobRadius * 0.3,
       bobY - bobRadius * 0.3,
@@ -611,29 +673,333 @@
     ctx.fill();
 
     ctx.strokeStyle = "#06403a";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 11px Inter, sans-serif";
+    ctx.font = "bold 12px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("m", bobX, bobY);
 
-    // 2D Vectors (tangent in screen coords: +theta is (+cos theta, -sin theta))
+    // Velocity & restoring acceleration vectors (separated radially when collinear)
     if (state.showVectors) {
       const tx = Math.cos(m.theta);
       const ty = -Math.sin(m.theta);
+      const rx = Math.sin(m.theta);
+      const ry = Math.cos(m.theta);
 
       if (Math.abs(m.v) > 0.02) {
-        const vLen = Math.min(Math.abs(m.v) * 48, 76) * Math.sign(m.v);
-        draw2DArrow(ctx, bobX, bobY, bobX + tx * vLen, bobY + ty * vLen, "#c76d00", "v");
+        const vLen = Math.min(Math.abs(m.v) * 65, 94) * Math.sign(m.v);
+        const vx1 = bobX - rx * 4;
+        const vy1 = bobY - ry * 4;
+        drawArrow2D(
+          ctx,
+          vx1,
+          vy1,
+          vx1 + tx * vLen,
+          vy1 + ty * vLen,
+          "#c76d00",
+          "v",
+          { x: -rx * 12, y: -ry * 12 },
+          false,
+          { w, h },
+        );
       }
       if (Math.abs(m.a) > 0.05) {
-        const aLen = Math.min(Math.abs(m.a) * 24, 72) * Math.sign(m.a);
-        draw2DArrow(ctx, bobX, bobY, bobX + tx * aLen, bobY + ty * aLen, "#c93b2b", "a");
+        const aLen = Math.min(Math.abs(m.a) * 32, 90) * Math.sign(m.a);
+        const ax1 = bobX + rx * 5;
+        const ay1 = bobY + ry * 5;
+        drawArrow2D(
+          ctx,
+          ax1,
+          ay1,
+          ax1 + tx * aLen,
+          ay1 + ty * aLen,
+          "#c93b2b",
+          "a",
+          { x: rx * 14, y: ry * 14 },
+          false,
+          { w, h },
+        );
       }
     }
+  }
+
+  function drawDiagrams() {
+    if (state.viewMode !== "diagrams") return;
+    const surface = prepareHiDPICanvas(elements.diagramCanvas);
+    if (!surface) return;
+    const { ctx, w, h } = surface;
+    ctx.clearRect(0, 0, w, h);
+
+    if (state.diagramType === "basic") {
+      drawBasicPendulumDiagram(ctx, w, h);
+    } else {
+      drawThreePositionDiagram(ctx, w, h);
+    }
+  }
+
+  function drawBasicPendulumDiagram(ctx, w, h) {
+    const pivotX = w * 0.42;
+    const pivotY = Math.max(36, h * 0.11);
+    const rodPx = Math.min(h * 0.46, w * 0.4);
+    const theta = degreesToRadians(28);
+    const bobRadius = Math.max(14, Math.min(18, rodPx * 0.12));
+
+    drawSupport2D(ctx, pivotX, pivotY, Math.min(w * 0.36, 170));
+
+    // Vertical reference (equilibrium)
+    ctx.save();
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = "#45606b";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(pivotX, pivotY + rodPx + 20);
+    ctx.stroke();
+    ctx.restore();
+
+    drawPillLabel(ctx, "Equilibrium (O)", pivotX - 60, pivotY + rodPx * 0.62, "#45606b", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // Arc path
+    ctx.strokeStyle = "rgba(13, 126, 116, 0.35)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, rodPx, Math.PI / 2 - 0.56, Math.PI / 2 + 0.56);
+    ctx.stroke();
+
+    const bobX = pivotX + rodPx * Math.sin(theta);
+    const bobY = pivotY + rodPx * Math.cos(theta);
+
+    // Angle arc theta
+    ctx.strokeStyle = "#0d7e74";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, rodPx * 0.3, Math.PI / 2 - theta, Math.PI / 2);
+    ctx.stroke();
+    drawPillLabel(
+      ctx,
+      "θ",
+      pivotX + rodPx * 0.41 * Math.sin(theta * 0.5),
+      pivotY + rodPx * 0.41 * Math.cos(theta * 0.5),
+      "#095e56",
+      { boundsW: w, boundsH: h },
+    );
+
+    // String L
+    ctx.strokeStyle = "#2b4752";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(bobX, bobY);
+    ctx.stroke();
+
+    drawPillLabel(
+      ctx,
+      "L (length)",
+      pivotX + rodPx * 0.44 * Math.sin(theta) + 46,
+      pivotY + rodPx * 0.44 * Math.cos(theta) - 8,
+      "#0f242c",
+      { boundsW: w, boundsH: h },
+    );
+
+    // Pivot dot & label
+    ctx.fillStyle = "#2b4752";
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    drawPillLabel(ctx, "Pivot", pivotX + 36, pivotY - 18, "#0f242c", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // Forces in inertial frame:
+    // 1. Tension T along string toward pivot
+    const ux = -Math.sin(theta);
+    const uy = -Math.cos(theta);
+    const tLen = rodPx * 0.48;
+    const tTipX = bobX + ux * tLen;
+    const tTipY = bobY + uy * tLen;
+    drawArrow2D(ctx, bobX, bobY, tTipX, tTipY, "#2563eb", null);
+    drawPillLabel(ctx, "T (Tension)", tTipX - 48, tTipY + 8, "#2563eb", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // 2. Weight mg straight down
+    const wLen = Math.max(58, Math.min(78, h - bobY - 22));
+    drawArrow2D(ctx, bobX, bobY, bobX, bobY + wLen, "#45606b", null);
+    drawPillLabel(ctx, "mg (Weight)", bobX - 50, bobY + wLen - 12, "#45606b", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // 3. Radial component mg cos(theta) (dashed)
+    const radLen = wLen * Math.cos(theta);
+    const cosTipX = bobX + Math.sin(theta) * radLen;
+    const cosTipY = bobY + Math.cos(theta) * radLen;
+    drawArrow2D(ctx, bobX, bobY, cosTipX, cosTipY, "#66808a", null, { x: 0, y: 0 }, true);
+    drawPillLabel(ctx, "mg cosθ", cosTipX + 40, cosTipY - 6, "#66808a", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // 4. Tangential restoring force mg sin(theta)
+    const tanLen = Math.max(36, wLen * Math.sin(theta));
+    const tx = -Math.cos(theta);
+    const ty = Math.sin(theta);
+    const sinTipX = bobX + tx * tanLen;
+    const sinTipY = bobY + ty * tanLen;
+    drawArrow2D(ctx, bobX, bobY, sinTipX, sinTipY, "#c93b2b", null);
+    drawPillLabel(ctx, "mg sinθ (restoring)", sinTipX - 66, sinTipY - 16, "#c93b2b", {
+      boundsW: w,
+      boundsH: h,
+    });
+
+    // Bob m
+    ctx.fillStyle = "#0d7e74";
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, bobRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#06403a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 12px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("m", bobX, bobY);
+
+    elements.diagramExplanation.textContent =
+      "Basic Pendulum (Free-Body Diagram): Weight (mg) acts vertically downward and tension (T) pulls along the string toward the pivot. Resolving mg gives radial mg cos θ (balanced by tension) and tangential mg sin θ directed toward equilibrium O.";
+    elements.diagramInertiaNote.textContent =
+      "Inertial-frame note: Only gravity (mg) and tension (T) act on the bob. No separate 'inertial force' pushes the bob.";
+  }
+
+  function drawThreePositionDiagram(ctx, w, h) {
+    const pivotX = w / 2;
+    const pivotY = Math.max(34, h * 0.1);
+    const rodPx = Math.min(h * 0.45, w * 0.36);
+    const thetaMax = degreesToRadians(38);
+    const bobRadius = Math.max(13, Math.min(16, rodPx * 0.11));
+
+    drawSupport2D(ctx, pivotX, pivotY, Math.min(w * 0.45, 220));
+
+    // Arc path
+    ctx.strokeStyle = "rgba(13, 126, 116, 0.35)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, rodPx, Math.PI / 2 - thetaMax - 0.08, Math.PI / 2 + thetaMax + 0.08);
+    ctx.stroke();
+
+    // Dashed equilibrium vertical
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = "#45606b";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(pivotX, pivotY);
+    ctx.lineTo(pivotX, pivotY + rodPx);
+    ctx.stroke();
+    ctx.restore();
+
+    const positions = [
+      { label: "Left Extreme", sub: "x = −a · v = 0", angle: -thetaMax, forceSign: +1 },
+      { label: "Equilibrium (O)", sub: "x = 0 · F_rest = 0", angle: 0, forceSign: 0 },
+      { label: "Right Extreme", sub: "x = +a · v = 0", angle: thetaMax, forceSign: -1 },
+    ];
+
+    positions.forEach((pos) => {
+      const bx = pivotX + rodPx * Math.sin(pos.angle);
+      const by = pivotY + rodPx * Math.cos(pos.angle);
+
+      // String
+      ctx.strokeStyle = pos.angle === 0 ? "#2b4752" : "#66808a";
+      ctx.lineWidth = pos.angle === 0 ? 2.4 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      if (pos.forceSign !== 0) {
+        // Tangential restoring force pointing toward O
+        const tx = Math.cos(pos.angle) * pos.forceSign;
+        const ty = -Math.sin(pos.angle) * pos.forceSign;
+        const arrowLen = Math.min(46, rodPx * 0.34);
+        const tipX = bx + tx * arrowLen;
+        const tipY = by + ty * arrowLen;
+        drawArrow2D(ctx, bx, by, tipX, tipY, "#c93b2b", null);
+        // Place mg sin theta cleanly ABOVE the arrow inside the open space
+        drawPillLabel(
+          ctx,
+          "mg sinθ",
+          (bx + tipX) / 2 + pos.forceSign * 4,
+          (by + tipY) / 2 - 18,
+          "#c93b2b",
+          { font: "bold 11px Inter, sans-serif", boundsW: w, boundsH: h },
+        );
+      } else {
+        // Equilibrium O: T up, mg down, v_max horizontal right
+        const tLen = Math.min(48, rodPx * 0.36);
+        const mgLen = Math.min(42, Math.max(30, h - by - 68));
+        const vLen = Math.min(42, rodPx * 0.32);
+
+        drawArrow2D(ctx, bx, by, bx, by - tLen, "#2563eb", null);
+        drawPillLabel(ctx, "T", bx - 18, by - tLen * 0.65, "#2563eb", {
+          boundsW: w,
+          boundsH: h,
+        });
+
+        drawArrow2D(ctx, bx, by, bx, by + mgLen, "#45606b", null);
+        drawPillLabel(ctx, "mg", bx - 22, by + mgLen * 0.62, "#45606b", {
+          boundsW: w,
+          boundsH: h,
+        });
+
+        drawArrow2D(ctx, bx, by, bx + vLen, by, "#c76d00", null);
+        drawPillLabel(ctx, "v_max", bx + vLen * 0.68, by + 18, "#c76d00", {
+          boundsW: w,
+          boundsH: h,
+        });
+      }
+
+      // Bob
+      ctx.fillStyle = pos.angle === 0 ? "#0d7e74" : "#3a8f87";
+      ctx.beginPath();
+      ctx.arc(bx, by, bobRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#06403a";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Position title & state placed well clear of arrows
+      const textShiftX = pos.angle < 0 ? -16 : pos.angle > 0 ? 18 : 0;
+      const baseTextY = pos.angle === 0 ? Math.min(h - 32, by + 66) : by + bobRadius + 20;
+      ctx.fillStyle = "#0f242c";
+      ctx.font = "bold 11.5px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pos.label, bx + textShiftX, baseTextY);
+
+      ctx.fillStyle = "#45606b";
+      ctx.font = "600 10.5px Inter, sans-serif";
+      ctx.fillText(pos.sub, bx + textShiftX, baseTextY + 15);
+    });
+
+    // Pivot pin
+    ctx.fillStyle = "#2b4752";
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    elements.diagramExplanation.textContent =
+      "Three-Position Comparison: At both extremes (±a), velocity is instantaneously zero while the tangential restoring force mg sin θ pulls toward O. At equilibrium O, tangential restoring force is zero and speed is maximum.";
+    elements.diagramInertiaNote.textContent =
+      "Why it does not stop at O: Because of inertia, the moving bob keeps going through equilibrium even though the restoring force becomes zero there (inertia is a property of mass, not an extra force).";
   }
 
   function updateMeasurementsUI(m) {
@@ -646,11 +1012,11 @@
     const absTheta = Math.abs(m.theta);
     const theta0 = state.initialAngleRadians;
     if (absTheta < theta0 * 0.08) {
-      elements.metricVelState.textContent = "Maximum at equilibrium";
+      elements.metricVelState.textContent = "Maximum at O";
     } else if (absTheta > theta0 * 0.96) {
       elements.metricVelState.textContent = "Zero at extreme";
     } else {
-      elements.metricVelState.textContent = m.omegaVel * m.theta < 0 ? "Moving toward O" : "Moving toward extreme";
+      elements.metricVelState.textContent = m.omegaVel * m.theta < 0 ? "Moving toward O" : "Moving to extreme";
     }
 
     elements.metricAlpha.textContent = `${formatSigned(m.alpha, 2)} rad/s²`;
@@ -667,138 +1033,159 @@
     elements.metricAmpAngular.textContent = `${theta0.toFixed(3)} rad (${state.initialAngleDegrees}°)`;
   }
 
-  function drawGraph() {
-    const canvas = elements.graphCanvas;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+  function drawSinglePlot(ctx, box, series, tStart, currentT, currentValue) {
+    const { x, y, w, h, key, label, maxVal, color } = { ...box, ...series };
+    const midY = y + h / 2;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.round(rect.width * dpr);
-    const targetH = Math.round(rect.height * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
-
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const w = rect.width;
-    const h = rect.height;
-
-    ctx.clearRect(0, 0, w, h);
-
-    const padLeft = 52;
-    const padRight = 16;
-    const padTop = 18;
-    const padBottom = 30;
-    const plotW = w - padLeft - padRight;
-    const plotH = h - padTop - padBottom;
-    const midY = padTop + plotH / 2;
-
-    const ampS = pendulum.lengthMeters * state.initialAngleRadians;
-    const ampV = ampS * angularFrequency;
-    const ampA = ampS * angularFrequency * angularFrequency;
-
-    const config = {
-      displacement: {
-        key: "s",
-        yLabel: "x (m)",
-        maxVal: ampS,
-        color: "#0d7e74",
-      },
-      velocity: {
-        key: "v",
-        yLabel: "v (m/s)",
-        maxVal: ampV,
-        color: "#c76d00",
-      },
-      acceleration: {
-        key: "a",
-        yLabel: "a (m/s²)",
-        maxVal: ampA,
-        color: "#c93b2b",
-      },
-    }[state.graphType];
-
-    // Subtle grid lines
-    ctx.strokeStyle = "rgba(15, 68, 84, 0.1)";
+    // Horizontal grid lines
+    ctx.strokeStyle = "rgba(15, 68, 84, 0.09)";
     ctx.lineWidth = 1;
-    [padTop, padTop + plotH * 0.25, padTop + plotH * 0.75, padTop + plotH].forEach((y) => {
+    [y, y + h * 0.25, y + h * 0.75, y + h].forEach((gy) => {
       ctx.beginPath();
-      ctx.moveTo(padLeft, y);
-      ctx.lineTo(padLeft + plotW, y);
+      ctx.moveTo(x, gy);
+      ctx.lineTo(x + w, gy);
       ctx.stroke();
     });
 
-    // Axes: vertical axis + zero horizontal line
+    // Axes: left vertical & zero horizontal
     ctx.strokeStyle = "rgba(15, 36, 44, 0.35)";
     ctx.beginPath();
-    ctx.moveTo(padLeft, padTop);
-    ctx.lineTo(padLeft, padTop + plotH);
-    ctx.moveTo(padLeft, midY);
-    ctx.lineTo(padLeft + plotW, midY);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + h);
+    ctx.moveTo(x, midY);
+    ctx.lineTo(x + w, midY);
     ctx.stroke();
 
-    // Y-axis ticks (+max, 0, -max)
+    // Ticks
     ctx.fillStyle = "#45606b";
-    ctx.font = "11px Inter, sans-serif";
+    ctx.font = "10.5px Inter, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillText(`+${config.maxVal.toFixed(2)}`, padLeft - 6, padTop + 4);
-    ctx.fillText("0", padLeft - 6, midY);
-    ctx.fillText(`-${config.maxVal.toFixed(2)}`, padLeft - 6, padTop + plotH - 4);
+    ctx.fillText(`+${maxVal.toFixed(2)}`, x - 6, y + 4);
+    ctx.fillText("0", x - 6, midY);
+    ctx.fillText(`-${maxVal.toFixed(2)}`, x - 6, y + h - 4);
 
-    // Y-axis label
-    ctx.fillStyle = config.color;
+    // Label
+    ctx.fillStyle = color;
     ctx.font = "bold 11px Inter, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(config.yLabel, padLeft + 6, padTop + 8);
-
-    const tEnd = Math.max(TIME_WINDOW_SECONDS, state.elapsedSeconds);
-    const tStart = Math.max(0, tEnd - TIME_WINDOW_SECONDS);
-
-    ctx.fillStyle = "#45606b";
-    ctx.font = "11px Inter, sans-serif";
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    ctx.fillText(`${tStart.toFixed(1)} s`, padLeft, padTop + plotH + 6);
-    ctx.textAlign = "center";
-    ctx.fillText("time t (s)", padLeft + plotW / 2, padTop + plotH + 6);
-    ctx.textAlign = "right";
-    ctx.fillText(`${tEnd.toFixed(1)} s`, padLeft + plotW, padTop + plotH + 6);
+    ctx.fillText(label, x + 6, y + 8);
 
     const visible = state.history.filter((pt) => pt.t >= tStart);
-    if (visible.length === 0) return;
+    const toX = (t) => x + ((t - tStart) / TIME_WINDOW_SECONDS) * w;
+    const toY = (val) => midY - (val / Math.max(1e-6, maxVal)) * (h * 0.43);
 
-    const toX = (t) => padLeft + ((t - tStart) / TIME_WINDOW_SECONDS) * plotW;
-    const toY = (val) => midY - (val / Math.max(1e-6, config.maxVal)) * (plotH * 0.44);
-
-    if (visible.length >= 2) {
-      ctx.strokeStyle = config.color;
-      ctx.lineWidth = 2.3;
+    if (visible.length >= 1) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
       visible.forEach((pt, idx) => {
-        const x = toX(pt.t);
-        const y = toY(pt[config.key]);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+        const px = toX(pt.t);
+        const py = toY(pt[key]);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       });
+      ctx.lineTo(toX(currentT), toY(currentValue));
       ctx.stroke();
     }
 
-    const last = visible[visible.length - 1];
+    const markerX = toX(currentT);
+    const markerY = toY(currentValue);
     ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = config.color;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(toX(last.t), toY(last[config.key]), 4.2, 0, Math.PI * 2);
+    ctx.arc(markerX, markerY, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
+  function drawGraph() {
+    const surface = prepareHiDPICanvas(elements.graphCanvas);
+    if (!surface) return;
+    const { ctx, w, h } = surface;
+    ctx.clearRect(0, 0, w, h);
+
+    const ampS = pendulum.lengthMeters * state.initialAngleRadians;
+    const ampV = ampS * angularFrequency;
+    const ampA = ampS * angularFrequency * angularFrequency;
+    const currentM = evaluateSHM(state.elapsedSeconds);
+
+    const seriesMap = {
+      displacement: { key: "s", label: "x (m) — Displacement", maxVal: ampS, color: "#0d7e74", cur: currentM.s },
+      velocity: { key: "v", label: "v (m/s) — Velocity", maxVal: ampV, color: "#c76d00", cur: currentM.v },
+      acceleration: { key: "a", label: "a (m/s²) — Acceleration", maxVal: ampA, color: "#c93b2b", cur: currentM.a },
+    };
+
+    const padLeft = 50;
+    const padRight = 14;
+    const padTop = 12;
+    const padBottom = 26;
+    const plotW = w - padLeft - padRight;
+
+    const tEnd = Math.max(TIME_WINDOW_SECONDS, state.elapsedSeconds);
+    const tStart = Math.max(0, tEnd - TIME_WINDOW_SECONDS);
+    const markerX = padLeft + ((state.elapsedSeconds - tStart) / TIME_WINDOW_SECONDS) * plotW;
+
+    if (state.graphType === "all") {
+      const gap = 12;
+      const totalPlotH = h - padTop - padBottom - gap * 2;
+      const subH = totalPlotH / 3;
+      const keys = ["displacement", "velocity", "acceleration"];
+
+      keys.forEach((k, idx) => {
+        const subY = padTop + idx * (subH + gap);
+        const s = seriesMap[k];
+        drawSinglePlot(ctx, { x: padLeft, y: subY, w: plotW, h: subH }, s, tStart, state.elapsedSeconds, s.cur);
+      });
+
+      // Synchronised moving vertical time marker across all 3 graphs
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "rgba(15, 36, 44, 0.5)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(markerX, padTop);
+      ctx.lineTo(markerX, h - padBottom);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const subH = h - padTop - padBottom;
+      const s = seriesMap[state.graphType];
+      drawSinglePlot(
+        ctx,
+        { x: padLeft, y: padTop, w: plotW, h: subH },
+        s,
+        tStart,
+        state.elapsedSeconds,
+        s.cur,
+      );
+
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "rgba(15, 36, 44, 0.45)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(markerX, padTop);
+      ctx.lineTo(markerX, h - padBottom);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shared X-axis time ticks
+    ctx.fillStyle = "#45606b";
+    ctx.font = "11px Inter, sans-serif";
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.fillText(`${tStart.toFixed(1)} s`, padLeft, h - padBottom + 6);
+    ctx.textAlign = "center";
+    ctx.fillText(`time t (s) · marker at ${state.elapsedSeconds.toFixed(2)} s`, padLeft + plotW / 2, h - padBottom + 6);
+    ctx.textAlign = "right";
+    ctx.fillText(`${tEnd.toFixed(1)} s`, padLeft + plotW, h - padBottom + 6);
+  }
+
   function resizeAllCanvases() {
-    if (sceneRefs.ready && state.viewMode !== "2d") {
+    if (sceneRefs.ready && state.viewMode === "3d") {
       const { clientWidth: width, clientHeight: height } = elements.viewport3d;
       if (width > 0 && height > 0) {
         sceneRefs.camera.aspect = width / height;
@@ -806,14 +1193,30 @@
         sceneRefs.renderer.setSize(width, height, false);
       }
     }
-    draw2DPendulum(evaluateSHM(state.elapsedSeconds));
+    const m = evaluateSHM(state.elapsedSeconds);
+    draw2DPendulum(m);
+    drawDiagrams();
     drawGraph();
   }
 
-  function renderScene() {
-    if (sceneRefs.ready && state.viewMode !== "2d") {
+  function render3DScene() {
+    if (sceneRefs.ready && state.viewMode === "3d") {
       sceneRefs.renderer.render(sceneRefs.scene, sceneRefs.camera);
     }
+  }
+
+  function syncAllViews() {
+    const m = evaluateSHM(state.elapsedSeconds);
+    if (state.viewMode === "2d") {
+      draw2DPendulum(m);
+    } else if (state.viewMode === "3d") {
+      update3DPendulum(m);
+      render3DScene();
+    } else {
+      drawDiagrams();
+    }
+    updateMeasurementsUI(m);
+    drawGraph();
   }
 
   function animate(currentFrameTime) {
@@ -826,13 +1229,10 @@
         recordHistorySample();
       }
       state.lastFrameTime = currentFrameTime;
-      const m = evaluateSHM(state.elapsedSeconds);
-      updatePendulumVisuals(m);
-      updateMeasurementsUI(m);
-      drawGraph();
+      syncAllViews();
+    } else if (state.viewMode === "3d") {
+      render3DScene();
     }
-
-    renderScene();
   }
 
   function updateControlState() {
@@ -851,7 +1251,7 @@
     } else if (isRunning) {
       elements.simulationStatus.textContent = "Running — ideal small-angle SHM.";
     } else {
-      elements.simulationStatus.textContent = "Paused — inspect the measurements or step forward.";
+      elements.simulationStatus.textContent = "Paused — inspect the state, switch views, or step forward.";
     }
   }
 
@@ -862,10 +1262,7 @@
     recordHistorySample(true);
     state.lastFrameTime = performance.now();
     state.mode = "running";
-    const m = evaluateSHM(0);
-    updatePendulumVisuals(m);
-    updateMeasurementsUI(m);
-    drawGraph();
+    syncAllViews();
     updateControlState();
   }
 
@@ -893,11 +1290,7 @@
     }
     state.elapsedSeconds += 0.02;
     recordHistorySample(true);
-    const m = evaluateSHM(state.elapsedSeconds);
-    updatePendulumVisuals(m);
-    updateMeasurementsUI(m);
-    drawGraph();
-    renderScene();
+    syncAllViews();
     updateControlState();
   }
 
@@ -908,11 +1301,7 @@
     state.history = [];
     state.lastSampleTime = -1;
     recordHistorySample(true);
-    const m = evaluateSHM(0);
-    updatePendulumVisuals(m);
-    updateMeasurementsUI(m);
-    drawGraph();
-    renderScene();
+    syncAllViews();
     updateControlState();
   }
 
@@ -929,15 +1318,213 @@
       state.lastSampleTime = -1;
       recordHistorySample(true);
     }
-    const m = evaluateSHM(state.elapsedSeconds);
-    updatePendulumVisuals(m);
-    updateMeasurementsUI(m);
-    drawGraph();
-    renderScene();
+    syncAllViews();
   }
 
-  // Phase 5: Concept Guide strictly aligned to the 8-page handwritten PDF notes,
-  // with Definitions of all related terms presented BEFORE each concept explanation.
+  function setViewMode(mode) {
+    state.viewMode = mode;
+
+    elements.viewButtons.forEach((btn) => {
+      const active = btn.dataset.view === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+
+    elements.viewport2d.hidden = mode !== "2d";
+    elements.viewport3d.hidden = mode !== "3d";
+    elements.viewportDiagrams.hidden = mode !== "diagrams";
+
+    const isDiagrams = mode === "diagrams";
+    elements.stageOverlayTools.hidden = isDiagrams;
+    elements.diagramSubTools.hidden = !isDiagrams;
+    elements.sceneLegend.hidden = isDiagrams;
+
+    elements.camPerspectiveBtn.hidden = mode !== "3d";
+    elements.camFrontBtn.hidden = mode !== "3d";
+
+    if (mode === "3d" && !sceneRefs.ready) {
+      build3DScene();
+    }
+
+    requestAnimationFrame(() => {
+      resizeAllCanvases();
+      syncAllViews();
+    });
+  }
+
+  function setDiagramType(type) {
+    state.diagramType = type;
+    elements.diagramButtons.forEach((btn) => {
+      const active = btn.dataset.diagram === type;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    drawDiagrams();
+  }
+
+  function setLearningMode(mode) {
+    state.learningMode = mode;
+    elements.learningModeButtons.forEach((btn) => {
+      const active = btn.dataset.learningMode === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+
+    elements.guidedPanel.hidden = mode !== "guided";
+    elements.freeExplorePanel.hidden = mode !== "free";
+    elements.notesGuidePanel.hidden = mode !== "notes";
+  }
+
+  // Guided Learning Conceptual Questions (Predict -> Check -> Observe -> Explain)
+  const guidedQuestions = [
+    {
+      question: "At the equilibrium position (x = 0), what are the pendulum bob's speed and tangential restoring force?",
+      options: [
+        "Speed is zero, and restoring force is maximum.",
+        "Speed is maximum, and tangential restoring force is zero.",
+        "Both speed and restoring force are maximum.",
+        "Both speed and restoring force are zero.",
+      ],
+      correctIndex: 1,
+      observe: "Observe: Press Start and watch the bob pass through O while checking Speed (v) and Acceleration (a) in Live Measurements.",
+      explanation: "At O, θ = 0 so the tangential restoring force mg sin θ = 0 and acceleration is zero. All mechanical energy is kinetic here, giving maximum speed.",
+    },
+    {
+      question: "At maximum displacement (x = +a), what are the bob's velocity and restoring acceleration?",
+      options: [
+        "Velocity is zero, and acceleration is maximum pointing back toward O.",
+        "Velocity is maximum, and acceleration is zero.",
+        "Velocity is zero, and acceleration is also zero.",
+        "Velocity points outward, and acceleration points outward.",
+      ],
+      correctIndex: 0,
+      observe: "Observe: Click Reset (t = 0.00 s) or Step right before a turning point, and look at the red acceleration arrow (a) and orange velocity arrow (v).",
+      explanation: "At the extreme position the bob momentarily stops to reverse direction (v = 0), while displacement is largest so a = −ω²a has maximum magnitude toward O.",
+    },
+    {
+      question: "When the bob reaches equilibrium O, the tangential restoring force becomes zero. Why does the bob keep moving past O instead of stopping?",
+      options: [
+        "A forward 'force of inertia' pushes it across O.",
+        "Because of inertia (property of mass), a body in motion continues moving unless a force stops it.",
+        "Gravity pulls it sideways past O.",
+        "Tension increases to push it forward.",
+      ],
+      correctIndex: 1,
+      observe: "Observe: Open Diagrams → Three-Position Pendulum to compare the forces at O and the extremes.",
+      explanation: "In an inertial frame, inertia is not an extra force. Since tangential force is zero at O, nothing stops the bob immediately—its existing velocity carries it past O, where the restoring force then opposes and slows it.",
+    },
+    {
+      question: "In this small-angle model, if you increase Initial Angular Displacement (θ₀) from 6° to 14°, what happens to the time period T?",
+      options: [
+        "The time period T more than doubles.",
+        "The time period T decreases because the bob moves faster.",
+        "The time period T stays the same (2.84 s).",
+        "The time period T becomes zero.",
+      ],
+      correctIndex: 2,
+      observe: "Observe: Drag the Initial Angular Displacement slider from 6° to 14° and watch Time Period (T) and Speed (v).",
+      explanation: "For small angles (sin θ ≈ θ), T = 2π√(L/g) depends only on length L and gravity g—not on amplitude. A larger swing travels farther, but its higher speed keeps T constant.",
+    },
+    {
+      question: "Look at the synchronised x(t) and v(t) graphs. What is the phase relationship between displacement and velocity?",
+      options: [
+        "They are in phase (0° difference): both peak at the exact same time.",
+        "They are 180° out of phase: when x is +a, v is −v_max.",
+        "They differ by 90° (π/2 rad): when |x| is maximum, v is zero.",
+        "They are completely unrelated.",
+      ],
+      correctIndex: 2,
+      observe: "Observe: Run the pendulum and trace the vertical moving time marker across the top two graphs in 'All 3 Synced'.",
+      explanation: "Since x(t) = a cos(ωt) and v(t) = −aω sin(ωt), they differ by 90° (a quarter cycle). By contrast, x(t) and a(t) = −ω²x(t) are 180° out of phase.",
+    },
+  ];
+
+  const freeExploreChallenges = [
+    {
+      title: "Test 1: Does amplitude change the period T?",
+      body: "Set θ₀ = 4° and press Start, then Reset and try θ₀ = 15°. Compare Time Period (T) and peak Speed (v) in Live Measurements.",
+    },
+    {
+      title: "Test 2: Spot the 90° and 180° phase shifts",
+      body: "Run with 'All 3 Synced' selected. Pause right when the vertical time marker crosses x(t) = 0: verify that |v(t)| is at a peak and a(t) = 0.",
+    },
+    {
+      title: "Test 3: Compare forces at the 3 key positions",
+      body: "Switch to Diagrams → Three-Position Pendulum to connect what you see in the animation with the free-body arrows mg, T, and mg sin θ.",
+    },
+  ];
+
+  function renderGuidedQuestion() {
+    const q = guidedQuestions[state.questionIndex];
+    elements.questionCounter.textContent = `Question ${state.questionIndex + 1} of ${guidedQuestions.length}`;
+    elements.questionText.textContent = q.question;
+    elements.prevQuestionBtn.disabled = state.questionIndex === 0;
+    elements.nextQuestionBtn.disabled = state.questionIndex === guidedQuestions.length - 1;
+
+    elements.questionOptions.innerHTML = "";
+    q.options.forEach((optText, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option-btn";
+      btn.textContent = optText;
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", String(state.selectedOption === idx));
+
+      if (state.selectedOption === idx) {
+        btn.classList.add("is-selected");
+      }
+      if (state.questionChecked) {
+        btn.disabled = true;
+        if (idx === q.correctIndex) {
+          btn.classList.add("is-correct");
+        } else if (idx === state.selectedOption) {
+          btn.classList.add("is-wrong");
+        }
+      }
+
+      btn.addEventListener("click", () => {
+        if (state.questionChecked) return;
+        state.selectedOption = idx;
+        elements.checkAnswerBtn.disabled = false;
+        renderGuidedQuestion();
+      });
+
+      elements.questionOptions.appendChild(btn);
+    });
+
+    elements.checkAnswerBtn.disabled = state.selectedOption === null || state.questionChecked;
+
+    if (state.questionChecked) {
+      const isRight = state.selectedOption === q.correctIndex;
+      elements.questionFeedback.hidden = false;
+      elements.feedbackStatus.textContent = isRight
+        ? "Correct prediction!"
+        : "Not quite — compare your prediction with the simulator:";
+      elements.feedbackStatus.className = `feedback-status ${isRight ? "is-right" : "is-wrong"}`;
+      elements.feedbackObserve.textContent = q.observe;
+      elements.feedbackExplain.textContent = q.explanation;
+    } else {
+      elements.questionFeedback.hidden = true;
+    }
+  }
+
+  function renderFreeExploreChallenges() {
+    elements.quickChallenges.innerHTML = "";
+    freeExploreChallenges.forEach((c, idx) => {
+      const details = document.createElement("details");
+      details.className = "challenge-item";
+      if (idx === 0) details.open = true;
+      const summary = document.createElement("summary");
+      summary.textContent = c.title;
+      const p = document.createElement("p");
+      p.textContent = c.body;
+      details.appendChild(summary);
+      details.appendChild(p);
+      elements.quickChallenges.appendChild(details);
+    });
+  }
+
+  // Concept Guide strictly aligned to the 8-page PDF notes (Definitions FIRST)
   const guideSteps = [
     {
       pill: "1. Intro & SHM",
@@ -955,7 +1542,7 @@
         },
         {
           label: "Connection to Simulator",
-          text: "Press Start and watch both the 3D and 2D pendulum swing symmetrically across the dashed mean position O.",
+          text: "Press Start in 2D Simulation and watch the bob swing symmetrically across the dashed equilibrium line O.",
         },
       ],
     },
@@ -963,18 +1550,18 @@
       pill: "2. Restoring Force",
       title: "2. Restoring Force & F_R = −kx (Page 1)",
       definitions: [
-        "Displacement (x): Distance and direction of the oscillating body measured away from the equilibrium (mean) position O.",
+        "Displacement (x): Distance and direction of the oscillating body measured away from the equilibrium position O.",
         "Restoring Force (F_R): The force that acts to bring the displaced body back toward its equilibrium position.",
         "Force Constant (k): Constant of proportionality relating restoring force to displacement (units: N/m).",
       ],
       blocks: [
         {
           label: "Concept from Notes (Fig. a)",
-          text: "Consider a bob of mass m attached to a massless thread hanging from a rigid support. Displacement x is measured away from the mean position, while the restoring force F_R tries to bring the bob back toward the mean position. Therefore F_R is directly proportional to −x.",
+          text: "Consider a bob of mass m attached to a massless thread hanging from a rigid support. Displacement x is measured away from the mean position, while the restoring force F_R tries to bring the bob back toward O. Thus F_R ∝ −x.",
         },
       ],
       equation: "F_R ∝ −x   ⇒   F_R = −k x   ... Eq (1)",
-      note: "Pendulum vs. General SHM: F_R = −kx is the general linear restoring-force law (exact for a spring). For a simple pendulum at small angle θ, the tangential restoring force is −mg sin(θ) ≈ −(mg/L)x, giving an effective force constant k_eff = mg/L.",
+      note: "Pendulum vs. General SHM: F_R = −kx is exact for an ideal spring. For a simple pendulum at small angle θ, the tangential restoring force is −mg sin(θ) ≈ −(mg/L)x, giving an effective force constant k_eff = mg/L.",
     },
     {
       pill: "3. Differential Eq.",
@@ -994,7 +1581,7 @@
       blocksAfter: [
         {
           label: "Connection to Simulator",
-          text: "Check the live measurements: whenever displacement x is positive (+), acceleration a is negative (−), satisfying a = −ω²x.",
+          text: "Check Live Measurements: whenever x is positive (+), acceleration a is negative (−), satisfying a = −ω²x.",
         },
       ],
     },
@@ -1003,12 +1590,12 @@
       title: "4. Integrating the Differential Equation (Pages 2–3)",
       definitions: [
         "Differential Equation: An equation relating a function (x) to its derivatives (dx/dt, d²x/dt²).",
-        "Integration Constant (C): A constant introduced when integrating an indefinite differential equation, determined by initial boundary conditions.",
+        "Integration Constant (C): A constant introduced when integrating an indefinite differential equation, found from boundary conditions.",
       ],
       blocks: [
         {
           label: "Steps from Notes",
-          text: "Multiply Eq (3) by 2(dx/dt) on both sides and integrate with respect to dt: ∫ 2(dx/dt)(d²x/dt²) dt + ∫ 2(dx/dt)ω² x dt = C (Eq 4). Using substitution v = dx/dt on the first integral I₁ gives (dx/dt)² (Eq 5), and integrating the second term I₂ gives ω² x² (Eq 6).",
+          text: "Multiply Eq (3) by 2(dx/dt) on both sides and integrate with respect to dt: ∫ 2(dx/dt)(d²x/dt²) dt + ∫ 2(dx/dt)ω² x dt = C (Eq 4). Integrating I₁ gives (dx/dt)² (Eq 5), and integrating I₂ gives ω² x² (Eq 6).",
         },
       ],
       equation: "I₁ + I₂ = C   ⇒   (dx/dt)² + ω² x² = C   ... Eq (7)",
@@ -1020,19 +1607,19 @@
       definitions: [
         "Amplitude (a): The maximum displacement of the bob from the equilibrium position (units: m).",
         "Extreme Position: The turning point x = ±a where the bob momentarily comes to rest before reversing direction.",
-        "Boundary Condition: A known physical state (here dx/dt = 0 at x = a) used to evaluate the integration constant C.",
+        "Boundary Condition: A known physical state (here dx/dt = 0 at x = a) used to evaluate the constant C.",
       ],
       blocks: [
         {
           label: "Derivation from Notes",
-          text: "At maximum displacement x = a, the bob comes to rest, so velocity dx/dt = 0 (Eq 8). Putting this into Eq (7) gives 0 + ω²a² = C ⇒ C = ω²a². Substituting C back yields:",
+          text: "At maximum displacement x = a, the bob comes to rest, so dx/dt = 0 (Eq 8). Putting this into Eq (7) gives 0 + ω²a² = C ⇒ C = ω²a². Substituting C back yields:",
         },
       ],
       equation: "(dx/dt)² = ω²(a² − x²)   ⇒   dx/dt = ±ω √(a² − x²)   ... Eq (9)",
       blocksAfter: [
         {
           label: "Connection to Simulator",
-          text: "Notice in the live measurements that when x = ±a, velocity v is 0.00 m/s; at equilibrium x = 0, speed reaches its maximum ±ωa.",
+          text: "At x = ±a, velocity v is 0.00 m/s; at equilibrium x = 0, speed reaches its maximum ±ωa.",
         },
       ],
     },
@@ -1040,7 +1627,7 @@
       pill: "6. General Solution",
       title: "6. Sinusoidal Displacement Solution (Page 5)",
       definitions: [
-        "Displacement x(t): Position of the bob at any time t relative to equilibrium.",
+        "Displacement x(t): Position of the bob at time t relative to equilibrium.",
         "Time Period (T): Time required for one complete oscillation (T = 2π/ω).",
         "Phase Constant (φ): Constant angle determining the initial state of motion at t = 0.",
       ],
@@ -1054,7 +1641,7 @@
       blocksAfter: [
         {
           label: "Connection to Simulator",
-          text: "Our simulator releases the pendulum from rest at x = +a at t = 0, so φ = 0 and x(t) = a cos(ωt) — look at Graph 1 (Displacement) starting at its positive peak +a!",
+          text: "Our simulator releases the pendulum from rest at x = +a at t = 0, so φ = 0 and x(t) = a cos(ωt).",
         },
       ],
     },
@@ -1062,20 +1649,20 @@
       pill: "7. Velocity Eq.",
       title: "7. Velocity of SHM (Page 6)",
       definitions: [
-        "Instantaneous Velocity (v⃗ = dx/dt): Rate of change of displacement at a given instant t (units: m/s).",
-        "Maximum Speed (v_max = aω): Peak speed achieved as the bob passes through the equilibrium position O.",
+        "Instantaneous Velocity (v⃗ = dx/dt): Rate of change of displacement at instant t (units: m/s).",
+        "Maximum Speed (v_max = aω): Peak speed achieved as the bob passes through equilibrium O.",
       ],
       blocks: [
         {
           label: "Derivation from Notes",
-          text: "Starting from displacement x = a cos(ωt + φ), differentiate with respect to time t using the chain rule:",
+          text: "Starting from x = a cos(ωt + φ), differentiate with respect to time t using the chain rule:",
         },
       ],
       equation: "v = dx/dt = d/dt [a cos(ωt + φ)] = −aω sin(ωt + φ)   ... Eq (13)",
       blocksAfter: [
         {
           label: "Connection to Simulator",
-          text: "Switch to Graph 2 (Velocity). Notice it starts at 0 when displacement is maximum (+a), reaches −aω as it passes O going left, and is 90° out of phase with x(t).",
+          text: "In 'All 3 Synced', notice v(t) starts at 0 when x(t) is +a, and reaches its negative peak −aω as the bob passes O moving left.",
         },
       ],
     },
@@ -1083,18 +1670,18 @@
       pill: "8. Total Energy",
       title: "8. Kinetic, Potential & Total Energy of SHM (Pages 6–8)",
       definitions: [
-        "Kinetic Energy (E_K): Energy possessed by the bob due to its motion, E_K = ½ m v² (units: Joules, J).",
+        "Kinetic Energy (E_K): Energy due to motion, E_K = ½ m v² (units: J).",
         "Potential Energy (E_P): Work done to displace the bob from zero-potential equilibrium O to position x against the restoring force (units: J).",
         "Total Mechanical Energy (E): Sum of kinetic and potential energies, E = E_K + E_P.",
       ],
       blocks: [
         {
           label: "Kinetic & Potential Energy from Notes",
-          text: "Using v from Eq (13), kinetic energy is E_K = ½ m a² ω² sin²(ωt + φ) (Eq 14). For small displacement dx against F_R = −kx, work is W = ∫₀ˣ −(−kx) dx = ½ kx². Using k = mω² and Eq (12), potential energy is E_P = ½ m ω² a² cos²(ωt + φ) (Eq 15).",
+          text: "Using v from Eq (13), E_K = ½ m a² ω² sin²(ωt + φ) (Eq 14). Integrating work W = ∫₀ˣ −(−kx) dx = ½ kx² and using k = mω² gives E_P = ½ m ω² a² cos²(ωt + φ) (Eq 15).",
         },
       ],
       equation: "E = E_K + E_P = ½ m a² ω² sin²(ωt + φ) + ½ m a² ω² cos²(ωt + φ) = ½ m a² ω²",
-      note: "Scientific completion & note: Page 8 of the notes writes out E = E_K + E_P as the sum of the sin² and cos² terms; factoring ½ma²ω² and applying sin²(ωt+φ) + cos²(ωt+φ) = 1 shows that total energy E = ½ma²ω² remains constant over time in ideal SHM. (Also in Page 7, writing applied work directly with F_ext = −F_R = +kx gives the same positive W = +½kx².)",
+      note: "Scientific completion: Page 8 of the notes writes E = E_K + E_P as the sum of the sin² and cos² terms; factoring ½ma²ω² and using sin² + cos² = 1 shows total energy E = ½ma²ω² stays constant in ideal SHM.",
     },
   ];
 
@@ -1131,7 +1718,6 @@
     const container = elements.guideBlocks;
     container.innerHTML = "";
 
-    // Definitions of related terms FIRST (as requested)
     if (step.definitions && step.definitions.length > 0) {
       const defBox = document.createElement("div");
       defBox.className = "guide-defs-box";
@@ -1193,40 +1779,22 @@
     appendBlocks(step.blocksAfter);
   }
 
-  function setViewMode(mode) {
-    state.viewMode = mode;
-    elements.simulationStage.classList.remove("mode-both", "mode-3d", "mode-2d");
-    elements.simulationStage.classList.add(`mode-${mode}`);
-
-    elements.viewBothBtn.classList.toggle("is-active", mode === "both");
-    elements.view3dBtn.classList.toggle("is-active", mode === "3d");
-    elements.view2dBtn.classList.toggle("is-active", mode === "2d");
-
-    const labels = {
-      both: "3D + 2D view",
-      "3d": "3D view",
-      "2d": "2D schematic",
-    };
-    elements.stageModeLabel.textContent = labels[mode];
-
-    const showCamControls = mode !== "2d";
-    elements.camPerspectiveBtn.hidden = !showCamControls;
-    elements.camFrontBtn.hidden = !showCamControls;
-
-    requestAnimationFrame(() => {
-      resizeAllCanvases();
-      renderScene();
-    });
-  }
-
   function bindControls() {
     elements.angleSlider.addEventListener("input", () => {
       setInitialAngle(parseInt(elements.angleSlider.value, 10));
     });
 
-    elements.viewBothBtn.addEventListener("click", () => setViewMode("both"));
-    elements.view3dBtn.addEventListener("click", () => setViewMode("3d"));
-    elements.view2dBtn.addEventListener("click", () => setViewMode("2d"));
+    elements.viewButtons.forEach((btn) => {
+      btn.addEventListener("click", () => setViewMode(btn.dataset.view));
+    });
+
+    elements.diagramButtons.forEach((btn) => {
+      btn.addEventListener("click", () => setDiagramType(btn.dataset.diagram));
+    });
+
+    elements.learningModeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => setLearningMode(btn.dataset.learningMode));
+    });
 
     elements.camPerspectiveBtn.addEventListener("click", () => {
       cameraState.theta = 0.56;
@@ -1235,7 +1803,7 @@
       applyCameraTransform();
       elements.camPerspectiveBtn.classList.add("is-active");
       elements.camFrontBtn.classList.remove("is-active");
-      renderScene();
+      render3DScene();
     });
 
     elements.camFrontBtn.addEventListener("click", () => {
@@ -1245,7 +1813,7 @@
       applyCameraTransform();
       elements.camFrontBtn.classList.add("is-active");
       elements.camPerspectiveBtn.classList.remove("is-active");
-      renderScene();
+      render3DScene();
     });
 
     elements.toggleVectorsBtn.addEventListener("click", () => {
@@ -1253,23 +1821,14 @@
       elements.toggleVectorsBtn.classList.toggle("is-active", state.showVectors);
       elements.toggleVectorsBtn.setAttribute("aria-pressed", String(state.showVectors));
       elements.sceneLegend.classList.toggle("vectors-hidden", !state.showVectors);
-      updatePendulumVisuals(evaluateSHM(state.elapsedSeconds));
-      renderScene();
+      syncAllViews();
     });
 
-    const graphMeta = {
-      displacement: {
-        eq: "x(t) = a cos(ωt + φ)  [with φ = 0 at x(0) = a]",
-        cap: "Approximate linear displacement x(t) in metres versus time t in seconds. Positive values are right of O; negative values are left.",
-      },
-      velocity: {
-        eq: "v(t) = dx/dt = −aω sin(ωt + φ)",
-        cap: "Approximate linear velocity v(t) in m/s versus time t. Velocity is zero at maximum displacement and maximum at equilibrium O.",
-      },
-      acceleration: {
-        eq: "a(t) = −ω² x(t) = −aω² cos(ωt + φ)",
-        cap: "Approximate linear acceleration a(t) in m/s² versus time t. Acceleration is always opposite in sign to displacement.",
-      },
+    const graphEqMap = {
+      all: "x(t) = a cos(ωt)  ·  v(t) = −aω sin(ωt)  ·  a(t) = −ω²x(t)",
+      displacement: "x(t) = a cos(ωt + φ)   [φ = 0 at release from x = +a]",
+      velocity: "v(t) = dx/dt = −aω sin(ωt + φ)   [90° phase difference from x]",
+      acceleration: "a(t) = −ω² x(t) = −aω² cos(ωt + φ)   [180° phase difference from x]",
     };
 
     elements.graphTabs.forEach((tab) => {
@@ -1280,10 +1839,34 @@
           t.classList.toggle("is-active", active);
           t.setAttribute("aria-selected", String(active));
         });
-        elements.graphEquation.textContent = graphMeta[state.graphType].eq;
-        elements.graphCaption.textContent = graphMeta[state.graphType].cap;
-        drawGraph();
+        elements.graphCanvasWrap.classList.toggle("is-single", state.graphType !== "all");
+        elements.graphEquation.textContent = graphEqMap[state.graphType];
+        requestAnimationFrame(drawGraph);
       });
+    });
+
+    elements.checkAnswerBtn.addEventListener("click", () => {
+      if (state.selectedOption === null) return;
+      state.questionChecked = true;
+      renderGuidedQuestion();
+    });
+
+    elements.prevQuestionBtn.addEventListener("click", () => {
+      if (state.questionIndex > 0) {
+        state.questionIndex -= 1;
+        state.selectedOption = null;
+        state.questionChecked = false;
+        renderGuidedQuestion();
+      }
+    });
+
+    elements.nextQuestionBtn.addEventListener("click", () => {
+      if (state.questionIndex < guidedQuestions.length - 1) {
+        state.questionIndex += 1;
+        state.selectedOption = null;
+        state.questionChecked = false;
+        renderGuidedQuestion();
+      }
     });
 
     elements.guidePrevBtn.addEventListener("click", () => {
@@ -1358,7 +1941,7 @@
         applyCameraTransform();
         elements.camPerspectiveBtn.classList.remove("is-active");
         elements.camFrontBtn.classList.remove("is-active");
-        renderScene();
+        render3DScene();
         return;
       }
 
@@ -1386,7 +1969,7 @@
         event.preventDefault();
         cameraState.radius = Math.max(4.5, Math.min(13.5, cameraState.radius + event.deltaY * 0.006));
         applyCameraTransform();
-        renderScene();
+        render3DScene();
       },
       { passive: false },
     );
@@ -1402,7 +1985,7 @@
       if (state.mode !== "idle") return;
       const pos = get2DCoords(event);
       const { bobX, bobY, bobRadius } = pointerState2D.layout;
-      if (Math.hypot(pos.x - bobX, pos.y - bobY) <= bobRadius + 10) {
+      if (Math.hypot(pos.x - bobX, pos.y - bobY) <= bobRadius + 12) {
         pointerState2D.draggingBob = true;
         pointerState2D.pointerId = event.pointerId;
         canvas2d.classList.add("is-dragging-bob");
@@ -1422,7 +2005,7 @@
         return;
       }
 
-      const nearBob = state.mode === "idle" && Math.hypot(pos.x - bobX, pos.y - bobY) <= bobRadius + 10;
+      const nearBob = state.mode === "idle" && Math.hypot(pos.x - bobX, pos.y - bobY) <= bobRadius + 12;
       canvas2d.classList.toggle("is-hovering-bob", nearBob);
     });
 
@@ -1442,20 +2025,14 @@
     elements.introScreen.hidden = true;
     elements.simulationScreen.hidden = false;
 
-    if (!sceneRefs.ready) {
-      buildScene();
-    }
     if (!sceneRefs.animationFrameId) {
       sceneRefs.animationFrameId = requestAnimationFrame(animate);
     }
 
     requestAnimationFrame(() => {
+      setViewMode(state.viewMode);
       resizeAllCanvases();
-      const m = evaluateSHM(state.elapsedSeconds);
-      updatePendulumVisuals(m);
-      updateMeasurementsUI(m);
-      drawGraph();
-      renderScene();
+      syncAllViews();
     });
     elements.startButton.focus();
   }
@@ -1507,6 +2084,8 @@
 
   bindControls();
   bindSceneInteractions();
+  renderGuidedQuestion();
+  renderFreeExploreChallenges();
   renderGuidePills();
   renderGuideStep();
   recordHistorySample(true);
